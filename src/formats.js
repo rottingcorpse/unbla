@@ -43,7 +43,12 @@ function looksAsar(buf) {
 
 /** Python bytecode: 4-byte magic whose last two bytes are 0x0d 0x0a. */
 function looksPyc(buf) {
-  return !!buf && buf.length >= 4 && buf[2] === 0x0d && buf[3] === 0x0a;
+  if (!buf || buf.length < 16) return false; // pyc header is exactly 16 bytes
+  if (buf[2] !== 0x0d || buf[3] !== 0x0a) return false;
+  // Bytes 2-3 alone false-positive on CRLF text files whose first line is two
+  // characters (e.g. "//\r\n" → 2f 2f 0d 0a). CPython's header is magic(2) +
+  // \r\n + flags(u32 LE, 0-3) → bytes 5-7 are always zero.
+  return buf[5] === 0 && buf[6] === 0 && buf[7] === 0;
 }
 
 /**

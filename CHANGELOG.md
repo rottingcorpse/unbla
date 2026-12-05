@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the ESM loader rejects bare `D:\...` specifiers (`ERR_UNSUPPORTED_ESM_URL_SCHEME`).
   Pre-existing, previously masked because the Windows unit-test step died
   earlier on the directory-argument bug.
+- Windows CI: `looksPyc` no longer misclassifies CRLF text files whose first
+  line is two characters (`//\r\n` → `2f 2f 0d 0a` matched the old
+  bytes-2-3 == `0d 0a` check) as Python bytecode; the pyc header check now
+  also requires the 16-byte header and zero flags bytes 5-7. This misrouted
+  the CRLF-checked-out PTX fixture to the report-only path on Windows.
 
 ### Changed
 
