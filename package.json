@@ -17,7 +17,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test",
     "harness": "node harness/run-harness.mjs",
     "sync-sigs": "node harness/sync-signatures.mjs",
     "track-bla": "node harness/track-bla.mjs",

@@ -246,23 +246,40 @@ if (hasPtxas) {
 // SQLite runner: query the database with python3's sqlite3. BLA's additive
 // layers (honey tables) are observable, so the honest baseline is the CLEAN
 // tree: the stripped database must return exactly the clean data.
-runners["sqlite-products"] = Object.assign(
-  (tree) => {
-    const db = findFile(tree, /\.sqlite$/);
-    if (!db) return { status: 2, stdout: "no sqlite db", stderr: "" };
-    const script = [
-      "import sqlite3, sys",
-      "db = sqlite3.connect(sys.argv[1])",
-      "tables = [r[0] for r in db.execute(\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\")]",
-      "print('tables:', tables)",
-      "rows = list(db.execute('SELECT * FROM products ORDER BY id'))",
-      "print('products:', rows)",
-    ].join("\n");
-    const r = spawnSync("python3", ["-c", script, db], { encoding: "utf8", timeout: 30_000 });
-    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
-  },
-  { baseline: "clean" },
-);
+//
+// node:sqlite availability gate: the sqlite stripper degrades to report-only
+// passthrough when node:sqlite is unavailable (Node < 22.5 — unbla supports
+// Node >= 18 and degrades honestly there). On those versions the equivalence
+// question is moot (the stripped tree IS the hardened tree), so the runner is
+// not registered and equivalence degrades to "no runner" — never a fail, same
+// contract as the erlang/ts-strip gates above.
+const hasNodeSqlite = (() => {
+  try {
+    createRequire(import.meta.url)("node:sqlite");
+    return true;
+  } catch {
+    return false;
+  }
+})();
+if (hasNodeSqlite) {
+  runners["sqlite-products"] = Object.assign(
+    (tree) => {
+      const db = findFile(tree, /\.sqlite$/);
+      if (!db) return { status: 2, stdout: "no sqlite db", stderr: "" };
+      const script = [
+        "import sqlite3, sys",
+        "db = sqlite3.connect(sys.argv[1])",
+        "tables = [r[0] for r in db.execute(\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\")]",
+        "print('tables:', tables)",
+        "rows = list(db.execute('SELECT * FROM products ORDER BY id'))",
+        "print('products:', rows)",
+      ].join("\n");
+      const r = spawnSync("python3", ["-c", script, db], { encoding: "utf8", timeout: 30_000 });
+      return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+    },
+    { baseline: "clean" },
+  );
+}
 
 // safetensors runner: parse the header, print it canonically + hash the data
 // section. BLA grafts `bla.`/`enclave.` metadata keys and an

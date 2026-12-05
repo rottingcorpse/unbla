@@ -21,7 +21,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci
       - name: Unit + fixture tests
-        run: node --test test/
+        run: node --test
       - name: Verification harness (detect → strip → equivalence)
         run: node harness/run-harness.mjs
 
