@@ -14,7 +14,7 @@ CC0-1.0: do whatever you want with it.
 ## Install
 
 ```sh
-git clone <this repo> && cd unbla
+git clone https://github.com/rottingcorpse/unbla.git && cd unbla
 npm install
 ```
 

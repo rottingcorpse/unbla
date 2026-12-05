@@ -29,6 +29,11 @@
     "acorn-walk": "^8.3.4"
   },
   "license": "CC0-1.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rottingcorpse/unbla.git"
+  },
+  "homepage": "https://github.com/rottingcorpse/unbla",
   "keywords": [
     "bla",
     "reverse-engineering",
