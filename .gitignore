@@ -1,0 +1,16 @@
+node_modules/
+npm-debug.log*
+
+# BLA internal state (regenerable; never commit)
+.bla-state/
+*.harden-out/
+
+# harness scratch
+harness/fixtures/.state/
+harness/work/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp

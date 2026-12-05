@@ -1,0 +1,17 @@
+{
+  "name": "unbla",
+  "version": "0.1.0",
+  "description": "Detect and neutralize BLA (Blind LLM Agents) anti-reverse-engineering protection. Security-research CLI.",
+  "type": "module",
+  "bin": { "unbla": "./bin/unbla.js" },
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/",
+    "harness": "node harness/run-harness.mjs",
+    "sync-sigs": "node harness/sync-signatures.mjs"
+  },
+  "dependencies": { "acorn": "^8.12.0", "acorn-walk": "^8.3.4" },
+  "license": "MIT",
+  "keywords": ["bla", "reverse-engineering", "security", "deobfuscation", "anti-analysis"],
+  "license": "MIT"
+}

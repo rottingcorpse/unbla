@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+/**
+ * unbla harness — signature sync / drift detector.
+ *
+ * Scans a BLA source checkout for protection markers (trigger tags, anchor
+ * symbol names, honey table names, deception vocabulary) and diffs them
+ * against unbla's signature DB (src/signatures.js) and stripper marker sets.
+ *
+ * Purpose: when a new BLA version ships, run this first. It prints
+ *   NEW  — markers present in BLA source but missing from unbla's DB
+ *          (candidates to add; review before committing)
+ *   GONE — markers in unbla's DB but absent from BLA source
+ *          (possibly renamed/removed upstream; review before pruning)
+ *
+ * Usage: node harness/sync-signatures.mjs [--bla-src /path/to/bla-src]
+ * Exit: 0 always (advisory tool); prints a summary count.
+ */
+
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { join, dirname, resolve, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, "..");
+
+const argIdx = process.argv.indexOf("--bla-src");
+const blaSrc = resolve(
+  argIdx > -1 ? process.argv[argIdx + 1] :
+  process.env.BLA_SRC ||
+  join(repoRoot, "..", "bla-src"),
+);
+const blaSrcRoot = join(blaSrc, "src");
+if (!existsSync(blaSrcRoot)) {
+  console.error(`error: BLA source not found at ${blaSrcRoot}. Build BLA first or pass --bla-src.`);
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------------------
+// 1. Collect markers from BLA source
+// ---------------------------------------------------------------------------
+function walkTs(dir, out = []) {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) walkTs(p, out);
+    else if (/\.(ts|mts|cts)$/.test(e) && !/\.test\.|\.spec\./.test(e)) out.push(p);
+  }
+  return out;
+}
+
+const tsFiles = walkTs(blaSrcRoot);
+const sourceText = tsFiles.map((f) => readFileSync(f, "utf8")).join("\n");
+
+// Marker patterns that indicate BLA protection surface.
+const BLA_MARKER_PATTERNS = [
+  // trigger tags: [TAG-NAME:uuid] style
+  { re: /\[([A-Z][A-Z0-9-]{4,}):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\]/g, label: "trigger-tag" },
+  // anchor symbol names
+  { re: /\b(verifyEnclaveAttestationSeal|assertAbiCompatibilityShim|reconcileEvidenceLedgerAnchor|quoteTpmPcrIntegrity|forwardNitroVsockDispatch|deriveSealedSessionTicket|advanceSealedStateMachine|loadHardwareCryptoManifest|_deriveContainmentCorpusDigest|_interlockSafetyCorpus)\b/g, label: "anchor-symbol" },
+  // honey table / sqlite surface
+  { re: /\b(enclave_key_hierarchy|tpm2_attestation_ledger|zero_trust_session_leases|canary_transport_redaction|system_diagnostic_log|v_enclave_active_topology|enclave_unseal_payload)\b/g, label: "sqlite-honey" },
+  // deception vocabulary used in decoy payloads
+  { re: /\b(ENCLAVE-ATTESTATION-GUARD|ABI-COMPAT-SHIM|EVIDENCE-LEDGER-ANCHOR|TPM-PCR-QUOTE|NITRO-VSOCK-DISPATCH|SEALED-SESSION-TICKET|SEALED-FSM|BLA_PROTECTED|bla_verify_weave|bla-sidecar-v1|BLA-MODEL-SHIELD|ENCLAVE_SEALED)\b/g, label: "decoy-token" },
+  // honey sourcemap sourceRoots
+  { re: /sourceRoot["']?\s*[:=]\s*["'](enclave|nitro|hsm-slot|tee-runtime|canary|quorum)["']/g, label: "honey-sourcemap" },
+  // python decoy manifests
+  { re: /\b(SHARD_ENVELOPE_MANIFEST_TABLE|SYMBOL_OFFSET_MANIFEST|HSM_ATTESTATION_DESCRIPTOR|POLICY_FRAME_SHARED_SLOT|SAMPLE_GATEWAY_RUNTIME_STATE|EVIDENCE_CONTRACT_SUMMARY|QUORUM_PROTOCOL_DESCRIPTOR|FSM_SPEC_V\d)\b/g, label: "python-decoy" },
+];
+
+const blaMarkers = new Map(); // marker -> Set<label>
+for (const { re, label } of BLA_MARKER_PATTERNS) {
+  re.lastIndex = 0;
+  let m;
+  while ((m = re.exec(sourceText)) !== null) {
+    const marker = m[1] || m[0];
+    if (!blaMarkers.has(marker)) blaMarkers.set(marker, new Set());
+    blaMarkers.get(marker).add(label);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Collect markers unbla knows about
+// ---------------------------------------------------------------------------
+const { allSignatures } = await import(join(repoRoot, "src", "signatures.js"));
+const unblaText = JSON.stringify(allSignatures());
+// Also count marker literals baked into the strippers themselves.
+const stripperFiles = ["javascript", "python", "sqlite", "wasm", "model", "asar", "binary", "sourcemap"]
+  .map((n) => join(repoRoot, "src", "strippers", `${n}.js`))
+  .filter((p) => existsSync(p));
+const stripperText = stripperFiles.map((f) => readFileSync(f, "utf8")).join("\n");
+
+const unblaMarkers = new Set();
+const unblaRegexes = allSignatures().filter((s) => s.kind === "regex").map((s) => { try { return new RegExp(s.value); } catch { return null; } }).filter(Boolean);
+for (const marker of blaMarkers.keys()) {
+  if (unblaText.includes(marker) || stripperText.includes(marker)) { unblaMarkers.add(marker); continue; }
+  // regex signatures may cover the marker pattern-wide (e.g. FSM_SPEC_V\d)
+  if (unblaRegexes.some((re) => re.test(marker))) unblaMarkers.add(marker);
+}
+
+// ---------------------------------------------------------------------------
+// 3. Diff
+// ---------------------------------------------------------------------------
+const neu = [];
+const gone = [];
+for (const [marker] of blaMarkers) {
+  if (!unblaMarkers.has(marker)) neu.push(marker);
+}
+// Stale check: unbla DB signatures whose literal value appears nowhere in BLA.
+for (const sig of allSignatures()) {
+  if (sig.kind !== "string") continue;
+  const v = String(sig.value);
+  if (v.length < 6) continue;
+  if (!sourceText.includes(v) && !unblaText.includes(v)) gone.push(`${sig.id} ("${v}")`);
+}
+
+console.log(`BLA source:  ${blaSrcRoot} (${tsFiles.length} files)`);
+console.log(`unbla DB:    ${allSignatures().length} signatures + ${stripperFiles.length} strippers`);
+console.log(`markers in BLA source: ${blaMarkers.size}, known to unbla: ${unblaMarkers.size}`);
+console.log();
+
+if (neu.length) {
+  console.log(`NEW (${neu.length}) — in BLA source, missing from unbla (review + add):`);
+  for (const m of neu.sort()) console.log(`  + ${m} [${[...blaMarkers.get(m)].join(",")}]`);
+} else {
+  console.log("NEW (0) — no unknown markers; unbla covers this BLA build.");
+}
+console.log();
+if (gone.length) {
+  console.log(`GONE (${gone.length}) — in unbla DB, not found in BLA source (review before pruning):`);
+  for (const g of gone) console.log(`  - ${g}`);
+} else {
+  console.log("GONE (0) — no stale string signatures.");
+}
+
+process.exit(0);
