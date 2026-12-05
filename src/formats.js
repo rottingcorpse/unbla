@@ -78,6 +78,7 @@ export function detectFormat(path, buf) {
     ".pyc": "pyc",
     ".so": "elf", ".dll": "pe", ".exe": "pe", ".dylib": "macho",
     ".dex": "dex",
+    ".evm": "evm", ".bin-evm": "evm", ".solidity-bin": "evm",
     ".sqlite": "sqlite", ".db": "sqlite", ".sqlite3": "sqlite",
     ".gguf": "gguf",
     ".safetensors": "safetensors",
@@ -112,7 +113,7 @@ export const TEXT_FORMATS = new Set([
 /** Binary formats scanned via byte-string search. */
 export const BINARY_FORMATS = new Set([
   "wasm", "elf", "pe", "macho", "dex", "sqlite", "gguf", "pyc", "asar",
-  "zip", "apk", "beam", "jvm", "uf2", "pcap", "safetensors", "binary",
+  "zip", "apk", "beam", "jvm", "uf2", "pcap", "safetensors", "evm", "binary",
 ]);
 
 export function isTextFormat(fmt) {

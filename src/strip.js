@@ -18,6 +18,10 @@ import { stripSqlite } from "./strippers/sqlite.js";
 import { stripGguf, stripSafetensors } from "./strippers/model.js";
 import { stripAsar } from "./strippers/asar.js";
 import { stripWasm } from "./strippers/wasm.js";
+import { stripEvm } from "./strippers/evm.js";
+import { stripPtx } from "./strippers/ptx.js";
+import { stripPlist } from "./strippers/plist.js";
+import { stripBeam } from "./strippers/beam.js";
 import { stripBinaryReport } from "./strippers/binary.js";
 import { FILE_MARKERS } from "./signatures.js";
 
@@ -36,6 +40,8 @@ function isSidecar(rel) {
 
 function copyTree(srcRoot, destRoot) {
   // Mirror the directory structure (files only; we rewrite content per file).
+  // statSync follows symlinks: symlinked dirs are walked, symlinked files
+  // copied, broken links skipped.
   const stack = [[srcRoot, destRoot]];
   while (stack.length) {
     const [s, d] = stack.pop();
@@ -43,8 +49,10 @@ function copyTree(srcRoot, destRoot) {
     for (const ent of readdirSync(s, { withFileTypes: true })) {
       const sp = join(s, ent.name);
       const dp = join(d, ent.name);
-      if (ent.isDirectory()) stack.push([sp, dp]);
-      else if (ent.isFile()) {
+      let st;
+      try { st = statSync(sp); } catch { continue; /* broken symlink */ }
+      if (st.isDirectory()) stack.push([sp, dp]);
+      else if (st.isFile()) {
         try { copyFileSync(sp, dp); } catch { /* skip unreadable */ }
       }
     }
@@ -59,6 +67,16 @@ export function stripTarget(target, opts = {}) {
   const targetStat = lstatSync(target);
   const isDir = targetStat.isDirectory();
   const outDir = opts.out || (isDir ? resolve(target + ".unbla-clean") : resolve(dirname(target), basenameNoExt(target) + ".unbla-clean" + extnameDot(target)));
+
+  // The output path must never overlap the target: for directories the out
+  // root is removed recursively before copying (that would delete the input
+  // tree), and for a single file the output would overwrite the input in
+  // place. Both are refused rather than silently destroying user data.
+  const targetAbs = resolve(target);
+  const outAbs = resolve(outDir);
+  if (outAbs === targetAbs || outAbs.startsWith(targetAbs + "/") || targetAbs.startsWith(outAbs + "/")) {
+    throw new Error(`refusing to strip: output path overlaps the target (${outDir} vs ${target})`);
+  }
 
   const report = {
     target,
@@ -77,8 +95,10 @@ export function stripTarget(target, opts = {}) {
     const walk = (dir) => {
       for (const ent of readdirSync(dir, { withFileTypes: true })) {
         const full = join(dir, ent.name);
-        if (ent.isDirectory()) walk(full);
-        else if (ent.isFile()) files.push(full);
+        let st;
+        try { st = statSync(full); } catch { continue; /* broken symlink */ }
+        if (st.isDirectory()) walk(full);
+        else if (st.isFile()) files.push(full);
       }
     };
     walk(target);
@@ -122,13 +142,13 @@ export function stripTarget(target, opts = {}) {
       switch (fmt.format) {
         case "javascript":
         case "typescript": {
-          result = stripJavaScript(buf.toString("utf8"), { filename: full });
+          result = stripJavaScript(buf.toString("utf8"), { filename: full, resolve: !!opts.resolve });
           writeFileSync(destPath, result.text, "utf8");
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }
         case "html": {
-          result = stripHtml(buf.toString("utf8"), { filename: full });
+          result = stripHtml(buf.toString("utf8"), { filename: full, resolve: !!opts.resolve });
           writeFileSync(destPath, result.text, "utf8");
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
@@ -166,7 +186,7 @@ export function stripTarget(target, opts = {}) {
           break;
         }
         case "asar": {
-          result = stripAsar(buf, { filename: full });
+          result = stripAsar(buf, { filename: full, resolve: !!opts.resolve });
           if (result.text !== undefined) writeFileSync(destPath, result.text);
           else copyFileSync(full, destPath);
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
@@ -179,19 +199,53 @@ export function stripTarget(target, opts = {}) {
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }
+        case "evm": {
+          result = stripEvm(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath);
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
+        case "ptx": {
+          result = stripPtx(buf.toString("utf8"), { filename: full });
+          writeFileSync(destPath, result.text, "utf8");
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
+        case "plist": {
+          result = stripPlist(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text, "utf8");
+          else copyFileSync(full, destPath);
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
+        case "beam": {
+          // BLA's BEAM shield is additive (decoy chunks + appended canary
+          // atoms); removal is reversible, so beam gets a real stripper.
+          result = stripBeam(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath);
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
         case "elf":
         case "pe":
         case "macho":
         case "dex":
-        case "pyc": {
+        case "pyc":
+        case "uf2":
+        case "pcap":
+        case "jvm":
+        case "apk":
+        case "zip": {
           result = stripBinaryReport(buf, { filename: full, format: fmt.format });
           copyFileSync(full, destPath); // binary: copy as-is, report only
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }
         default: {
-          // Unknown / text-ish: copy through, but still strip JS-like decoys if
-          // the content clearly matches (e.g. .json bundles, embedded JS).
+          // Unknown format: copy through unchanged (no stripper exists for
+          // this format; detection may still have flagged its content).
           copyFileSync(full, destPath);
           break;
         }

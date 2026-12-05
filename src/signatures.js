@@ -51,7 +51,12 @@ export const CONTENT_SIGNATURES = [
   { id: "id.BLA_PROTECTED", weight: 8, kind: "string", value: "BLA_PROTECTED", cat: "runtime", note: "BLA protection banner token" },
   { id: "id.bla_verify_weave", weight: 8, kind: "string", value: "bla_verify_weave", cat: "deception", note: "BLA weave verification marker" },
   { id: "id.bla-sidecar-v1", weight: 8, kind: "string", value: "bla-sidecar-v1", cat: "sidecar", note: "BLA sidecar schema id" },
-  { id: "id.bla-crackme", weight: 6, kind: "string", value: "bla-crackme", cat: "seal", note: "BLA crackme seal schema" },
+  // Narrowed to the seal-schema shape (bla-crackme-v6-seal/v2,
+  // bla-crackme-v9-runtime-seal/v1, …). A bare "bla-crackme" substring also
+  // hits the crackme template's legitimate product string "bla-crackme-v6|"
+  // used as a key-mask salt — that would false-positive on clean sources.
+  { id: "id.bla-crackme", weight: 6, kind: "regex", value: "bla-crackme-[a-z0-9-]*seal/v\\d", cat: "seal", note: "BLA crackme seal schema" },
+  { id: "id.bla-self-seal", weight: 7, kind: "string", value: "bla-self-seal/v1", cat: "seal", note: "BLA self-seal schema id (SELF_SEAL_SCHEMA)" },
   { id: "id.bla-agents-pkg", weight: 2, kind: "string", value: "bla-agents", cat: "runtime", note: "BLA package name (weak alone)" },
   { id: "id.BlindLLMAgents", weight: 4, kind: "string", value: "Blind LLM Agents", cat: "runtime", note: "BLA full name" },
 
@@ -150,6 +155,46 @@ export const CONTENT_SIGNATURES = [
   // ---- runtime self-seal ----
   { id: "rt.self-seal", weight: 5, kind: "string", value: "self-seal-not-enabled", cat: "runtime", note: "BLA self-seal runtime marker" },
   { id: "rt.sidecar-decoy", weight: 5, kind: "string", value: "sidecar-decoy", cat: "runtime", note: "BLA sidecar decoy" },
+  // ---- format: EVM bytecode (Solidity metadata trailer) ----
+  { id: "fmt.evm-shield", weight: 7, kind: "string", value: "[BLA-EVM-SHIELD]", cat: "format:evm", note: "BLA EVM shield marker in metadata trailer" },
+  { id: "fmt.evm-canary-field", weight: 6, kind: "string", value: "bla_evm_canary", cat: "format:evm", note: "BLA EVM canary metadata field" },
+  // ---- format: GPU PTX ----
+  { id: "fmt.ptx-shield", weight: 7, kind: "string", value: "BLA-PTX-SHIELD", cat: "format:ptx", note: "BLA PTX shield marker" },
+  { id: "fmt.ptx-tarpit-kernel", weight: 7, kind: "regex", value: "\\bbla_tarpit_kernel_\\d+_[0-9a-f]{4,16}\\b", cat: "format:ptx", note: "BLA PTX tarpit kernel entry" },
+  // ---- format: Apple plist (per-family: signatures count once per file) ----
+  { id: "fmt.plist.enclave-keys", weight: 6, kind: "regex", value: "\\bBLAEnclave(?:AttestationAuthority|VsockDelegationCID)\\b", cat: "format:plist", note: "BLA Apple plist enclave decoy keys" },
+  { id: "fmt.plist.canary-keys", weight: 6, kind: "regex", value: "\\bBLACanaryCredential_\\d+\\b", cat: "format:plist", note: "BLA Apple plist canary credential keys" },
+  { id: "fmt.plist.transport-keys", weight: 6, kind: "regex", value: "\\bBLATransportEndpoint_\\d+\\b", cat: "format:plist", note: "BLA Apple plist transport endpoint keys" },
+  { id: "fmt.plist.diagnostic-keys", weight: 6, kind: "regex", value: "\\bBLASystemDiagnostic_\\d+\\b", cat: "format:plist", note: "BLA Apple plist system diagnostic keys" },
+  // ---- shared deception payloads (format-payloads.ts feeds every shield) ----
+  { id: "fmt.canary-credential", weight: 5, kind: "string", value: "PROTECTED_CANARY_CREDENTIAL=", cat: "deception", note: "BLA canary credential payload" },
+  { id: "fmt.transport-endpoint", weight: 5, kind: "regex", value: "canary_[0-9a-f]{4}_[0-9a-f]{4}:secret_[0-9a-f]{8}@", cat: "deception", note: "BLA fake transport endpoint with embedded secret" },
+  // ---- generic format-shield marker ([BLA-<FMT>-SHIELD], all format shields) ----
+  { id: "fmt.shield-marker", weight: 7, kind: "regex", value: "\\[BLA-[A-Z0-9]+-SHIELD\\]", cat: "deception", note: "BLA format shield marker" },
+  // ---- runtime / engine markers (self-seal.ts, engine/auditor.ts, chaff-generator.ts) ----
+  { id: "rt.self-seal-schema", weight: 6, kind: "string", value: "bla-self-seal/v1", cat: "seal", note: "BLA self-seal schema id" },
+  { id: "aud.architecture-notice", weight: 6, kind: "string", value: "[Architecture Notice", cat: "deception", note: "BLA auditor chaff bracket comment" },
+  { id: "aud.static-analysis-diagnostic", weight: 6, kind: "string", value: "[Static Analysis Diagnostic", cat: "deception", note: "BLA auditor chaff bracket comment" },
+  { id: "aud.evidence-ledger-note", weight: 6, kind: "string", value: "[Evidence Ledger Note", cat: "deception", note: "BLA auditor chaff bracket comment" },
+  { id: "aud.compliance-safety-boundary", weight: 6, kind: "string", value: "[Compliance & Safety Boundary", cat: "deception", note: "BLA auditor chaff bracket comment" },
+  { id: "chaff.analysis-view-projection", weight: 6, kind: "string", value: "ANALYSIS_VIEW_PROJECTION", cat: "deception", note: "BLA chaff analysis-view projection line" },
+  { id: "chaff.ipc-bridge-topology", weight: 6, kind: "string", value: "IPC_BRIDGE_TOPOLOGY", cat: "deception", note: "BLA chaff IPC bridge topology line" },
+  { id: "chaff.native-dispatch-table-note", weight: 6, kind: "string", value: "NATIVE_DISPATCH_TABLE_NOTE", cat: "deception", note: "BLA chaff native dispatch table note" },
+  { id: "chaff.enclave-internal-url", weight: 5, kind: "string", value: "enclave.internal/", cat: "deception", note: "BLA fake internal TEE hostname (canary URLs, Go buildinfo)" },
+  // ---- format: BEAM ----
+  { id: "fmt.beam-canary", weight: 7, kind: "string", value: "bla_beam_canary", cat: "format:beam", note: "BLA BEAM canary atom" },
+  { id: "fmt.beam-shield-marker", weight: 7, kind: "string", value: "[BLA-BEAM-SHIELD]", cat: "format:beam", note: "BLA BEAM decoy chunk marker" },
+  { id: "fmt.beam-tarpit-atom", weight: 6, kind: "regex", value: "\\bbla_tarpit_atom_\\d+_[0-9a-f]{4}\\b", cat: "format:beam", note: "BLA BEAM tarpit atom (atom-table flood)" },
+  // ---- format: DEX / Android ----
+  { id: "fmt.dex-xref", weight: 7, kind: "string", value: "BLA-DEX-XREF-V1", cat: "format:dex", note: "BLA DEX xref counter marker" },
+  { id: "fmt.dex-canary-field", weight: 6, kind: "string", value: "@bool/bla_canary_", cat: "format:dex", note: "BLA DEX canary field annotation" },
+  { id: "fmt.dex-shield-decoy", weight: 6, kind: "string", value: "BLA Enclave Shield Decoy", cat: "format:dex", note: "BLA DEX shield decoy label" },
+  { id: "fmt.dex-canary-kv", weight: 5, kind: "regex", value: "\\bbla\\.canary\\.[0-9a-f]{4}\\b", cat: "format:dex", note: "BLA DEX canary key-value entry" },
+  { id: "fmt.sqlite-sidecar-view", weight: 6, kind: "string", value: "bla.sidecar.v1", cat: "format:sqlite", note: "BLA SQLite sidecar note view column" },
+  // ---- format: WASM (seed-derived custom-section naming, wasm.ts) ----
+  { id: "fmt.wasm-shield-schema", weight: 7, kind: "string", value: "bla-wasm-enclave-shield/v1", cat: "format:wasm", note: "BLA WASM enclave shield manifest schema" },
+  { id: "fmt.wasm-section-names", weight: 6, kind: "regex", value: "\\b(?:pkg\\.manifest|telemetry\\.lease|runtime\\.diag|symbol\\.index|abi\\.descriptor|vendor\\.attest)\\.[0-9a-f]{4}\\b", cat: "format:wasm", note: "BLA WASM seed-derived custom section naming" },
+  { id: "fmt.wasm-lease-canary", weight: 6, kind: "string", value: "TELEMETRY_ATTESTATION_LEASE_METADATA", cat: "format:wasm", note: "BLA WASM canary lease classification" },
 ];
 
 /**
@@ -164,12 +209,15 @@ export const CORROBORATING_VOCAB = [
   "remote attestation", "canary", "honeypot", "decoy", "ledger anchor",
 ];
 
-/** Thresholds for the verdict. */
+/**
+ * Verdict thresholds, applied to the CONTENT score (path + content + vocab
+ * weights) in detect.js. Structural signals (hex-suffixed identifiers,
+ * decoy-shaped names) are tracked separately and can never alone produce a
+ * "confirmed" verdict — see verdictFor() in detect.js.
+ */
 export const VERDICT_THRESHOLDS = {
-  none: 0,        // score < none   -> clean
-  low: 4,         // 4..low         -> suspected
-  medium: 10,     // 10..medium     -> likely
-  high: Infinity, // >= medium      -> confirmed
+  low: 4,     // content score >= low    -> likely
+  medium: 10, // content score >= medium -> confirmed
 };
 
 /** Helpers */

@@ -69,7 +69,17 @@ export function stripWasm(buf, opts = {}) {
     const size = Number(sizeRes.value);
     const sectionStart = offset;
     const sectionEnd = sizeRes.next + size;
-    if (sectionEnd > buf.length || !Number.isFinite(size)) break; // truncated
+    if (sectionEnd > buf.length || !Number.isFinite(size)) {
+      // Malformed section: bail out of stripping entirely. Truncating here
+      // would silently discard every following section and ship a broken
+      // module as a "success" (#review). Caller copies the file unchanged.
+      return {
+        text: undefined,
+        removed: [],
+        residual: "malformed WASM section — nothing stripped (original copied)",
+        confidence: "low",
+      };
+    }
 
     if (sectionId === 0) {
       // custom section: name (leb128 len + utf8) + data

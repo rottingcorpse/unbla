@@ -58,6 +58,9 @@ strip options:
   --out <dir>             Output directory for cleaned copy (default: <target>.unbla-clean)
   --json                  Emit machine-readable JSON report to stdout
   --keep-sidecars          Keep .bla-hardened / seal / sidecar files in the cleaned copy
+  --resolve               Opt-in: sandbox-evaluate BLA's coupled string decoders so the
+                          original statements are restored and the decoy chain collapses.
+                          Executes target code (node:vm is NOT a security boundary).
 
 Exit codes:
   0  success (detect: ran; strip: wrote output)
@@ -80,14 +83,22 @@ function cmdDetect(args) {
     process.stderr.write("error: detect requires a <target> path\n");
     return 1;
   }
+  let maxFiles;
+  if (args.flags["max-files"] !== undefined) {
+    maxFiles = Number(args.flags["max-files"]);
+    if (!Number.isFinite(maxFiles) || maxFiles <= 0) {
+      process.stderr.write(`error: --max-files requires a positive number (got '${args.flags["max-files"]}'); a NaN cap would silently disable the scan limit\n`);
+      return 1;
+    }
+  }
   const report = scanTarget(resolve(target), {
     all: !!args.flags.all,
-    maxFiles: args.flags["max-files"] ? Number(args.flags["max-files"]) : undefined,
+    maxFiles,
   });
 
   if (args.flags.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-    return report.verdict === "clean" ? 0 : 2;
+    return (report.verdict === "confirmed" || report.verdict === "likely") ? 2 : 0;
   }
 
   const lines = [];
@@ -109,7 +120,9 @@ function cmdDetect(args) {
   }
   if (!args.flags.quiet) process.stdout.write(lines.join("\n") + "\n");
   else process.stdout.write(lines[0] + "\n" + lines[1] + "\n");
-  return report.verdict === "clean" ? 0 : 2;
+  // Exit 2 only for confirmed/likely (as documented in --help); "suspected"
+  // is weak evidence and must not fail CI gates.
+  return (report.verdict === "confirmed" || report.verdict === "likely") ? 2 : 0;
 }
 
 function cmdStrip(args) {
@@ -118,13 +131,25 @@ function cmdStrip(args) {
     process.stderr.write("error: strip requires a <target> path\n");
     return 1;
   }
-  const report = stripTarget(resolve(target), {
-    out: args.flags.out ? resolve(args.flags.out) : undefined,
-    keepSidecars: !!args.flags["keep-sidecars"],
-  });
+  const outFlag = args.flags.out;
+  if (outFlag !== undefined && typeof outFlag !== "string") {
+    process.stderr.write("error: --out requires a value\n");
+    return 1;
+  }
+  let report;
+  try {
+    report = stripTarget(resolve(target), {
+      out: outFlag !== undefined ? resolve(outFlag) : undefined,
+      keepSidecars: !!args.flags["keep-sidecars"],
+      resolve: !!args.flags.resolve,
+    });
+  } catch (e) {
+    process.stderr.write(`error: ${e.message}\n`);
+    return 1;
+  }
   if (args.flags.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-    return 0;
+    return report.errors.length ? 1 : 0;
   }
   process.stdout.write(`unbla strip — ${report.target}\n`);
   process.stdout.write(`  output: ${report.outDir}\n`);
@@ -136,6 +161,12 @@ function cmdStrip(args) {
   }
   if (report.residual.length) {
     process.stdout.write(`  residual (needs key/seed or out of scope): ${report.residual.join(", ")}\n`);
+  }
+  if (report.errors.length) {
+    // Stripping failures must be visible, not silently reported as success.
+    process.stdout.write(`  ⚠ ${report.errors.length} file(s) failed to strip:\n`);
+    for (const e of report.errors) process.stdout.write(`    ${e}\n`);
+    return 1;
   }
   return 0;
 }

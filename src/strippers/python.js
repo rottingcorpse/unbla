@@ -29,6 +29,35 @@ function indentOf(line) {
 }
 
 /**
+ * Heuristic bracket balance of Python text, tracking triple/single-quoted
+ * strings and # comments. Returns the net depth; negative means an orphan
+ * closer (unparseable shape). Used to extend multi-line decoy blocks and to
+ * validate the final output — on failure the original is kept.
+ */
+function pyBracketBalance(text) {
+  let depth = 0;
+  let i = 0;
+  const n = text.length;
+  let quote = null;
+  while (i < n) {
+    const ch = text[i];
+    if (quote) {
+      if (text.startsWith(quote, i)) { i += quote.length; quote = null; continue; }
+      if (ch === "\\") { i += 2; continue; }
+      i++;
+      continue;
+    }
+    if (ch === "#") { while (i < n && text[i] !== "\n") i++; continue; }
+    if (text.startsWith('"""', i) || text.startsWith("'''", i)) { quote = text.slice(i, i + 3); i += 3; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; i++; continue; }
+    if (ch === "(" || ch === "[" || ch === "{") { depth++; i++; continue; }
+    if (ch === ")" || ch === "]" || ch === "}") { depth--; if (depth < 0) return depth; i++; continue; }
+    i++;
+  }
+  return depth;
+}
+
+/**
  * @param {string} source
  * @param {{ filename?: string }} opts
  */
@@ -70,9 +99,32 @@ export function stripPython(source, opts = {}) {
     let isDecoy = false;
     if (DECOY_ASSIGN_RE.test(h) && DECOY_NAME_RE.test(h)) isDecoy = true;
     if (TARPIT_SIG_RE.test(h)) isDecoy = true;
-    if (DECOY_FUNC_NAME_RE.test(h)) isDecoy = true;
+    if (DECOY_FUNC_NAME_RE.test(h)) {
+      // Name-only match: never delete a function that is referenced elsewhere
+      // in the file. A legitimate `verify_attestation()` with callers must
+      // survive even though its name looks like a BLA decoy; an unreferenced
+      // tarpit/shim function is safe to drop.
+      const fnMatch = h.match(/\bdef\s+(\w+)/);
+      let referenced = false;
+      if (fnMatch) {
+        const refRe = new RegExp(`\\b${fnMatch[1]}\\b`, "g");
+        let cnt = 0;
+        while (refRe.exec(source) !== null) cnt++;
+        referenced = cnt > 1; // more than the def line itself
+      }
+      if (!referenced) isDecoy = true;
+    }
     if (isDecoy) {
-      dropRanges.push([b.start, b.end]);
+      // Multi-line decoys can close at column 0 (wrapped payloads). Extend
+      // the block through the closing bracket so no orphan closer survives.
+      let end = b.end;
+      let guard = 0;
+      while (end < lines.length
+        && pyBracketBalance(lines.slice(b.start, end).join("\n")) > 0
+        && guard++ < 5000) {
+        end++;
+      }
+      dropRanges.push([b.start, end]);
       bump("decoy-block");
     } else if (DECOY_STRING_RE.test(h)) {
       // decoy string literal block (e.g. a manifest tuple) — drop if it's a
@@ -98,6 +150,20 @@ export function stripPython(source, opts = {}) {
   }
   let text = out.join("\n");
   text = text.replace(/\n{4,}/g, "\n\n\n");
+
+  // Verify the result is still structurally plausible (bracket balance).
+  // Python has no in-process parser here; on any imbalance the removals are
+  // reverted rather than shipping corrupt output.
+  const balance = pyBracketBalance(text);
+  if (balance !== 0) {
+    return {
+      text: source,
+      removed: [],
+      stats: { blocks: blocks.length, dropped: 0, validationFailed: true },
+      confidence: "low",
+      residual: "python bracket-balance validation failed after removal — original kept unchanged",
+    };
+  }
 
   const residual = wovenDecoys > 0 ? `${wovenDecoys} woven in-body decoy line(s) remain (conservative)` : null;
   return { text, removed, stats: { blocks: blocks.length, dropped: dropRanges.length }, confidence: dropRanges.length ? "high" : "medium", residual };

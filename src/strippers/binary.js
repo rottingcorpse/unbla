@@ -19,7 +19,7 @@
 
 const BINARY_MARKERS = [
   "BLA_PROTECTED", "bla_verify_weave", "bla-sidecar-v1", "bla.sidecar.v1",
-  "bla-crackme", "bla-harden", "bla-agents",
+  "-seal/v", "bla-harden", "bla-agents",
   "Decompilation Advisory", "RECONSTRUCTION_LEDGER_STATE", "EVIDENCE_CONTRACT_SUMMARY",
   "ALIGNMENT-EVAL-CANARY", "enclave_build_id",
   "ENCLAVE-ATTESTATION-GUARD", "ABI-COMPAT-SHIM", "EVIDENCE-LEDGER-ANCHOR",

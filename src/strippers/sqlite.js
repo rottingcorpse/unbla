@@ -42,7 +42,11 @@ const TRAP_COLUMN_NAMES = new Set(["unsealed_preview", "verified_state", "enclav
 const TRAP_SQL_RE = /enclave_unseal_payload|ENCLAVE_SEALED\s*:/i;
 
 function isHoneyTable(name) {
-  return HONEY_TABLES.has(name) || /enclave_/i.test(name) || /_honey$|honey_/.test(name);
+  // BLA's exact honey table names only (core/identifiers.ts SQLITE_HONEY_TABLES).
+  // BLA's own recognizer also matches any name containing "enclave_", but that
+  // would drop legitimate tables (user_enclave_data) — exact match is the safe
+  // line for a destructive operation (#review).
+  return HONEY_TABLES.has(name);
 }
 
 /**
@@ -103,20 +107,22 @@ export function stripSqlite(buf, opts = {}) {
         }
       }
 
-      // Drop honey tables/views.
+      // Drop honey tables/views. Failures are reported, not swallowed: a
+      // partial drop must not masquerade as a clean success (#review).
+      const dropFailures = [];
       for (const t of honeyTables) {
         const kind = t.startsWith("v_") ? "view" : "table";
         try {
           db.exec(`DROP ${kind.toUpperCase()} IF EXISTS "${t.replace(/"/g, '""')}"`);
           bump("honey-" + kind);
-        } catch { /* ignore */ }
+        } catch { dropFailures.push(t); }
       }
       // Drop trap columns.
       for (const { table, column } of trapColumns) {
         try {
           db.exec(`ALTER TABLE "${table.replace(/"/g, '""')}" DROP COLUMN "${column.replace(/"/g, '""')}"`);
           bump("trap-column");
-        } catch { /* ignore */ }
+        } catch { dropFailures.push(`${table}.${column}`); }
       }
 
       if (honeyTables.length || trapColumns.length) {
@@ -125,7 +131,9 @@ export function stripSqlite(buf, opts = {}) {
       db.close();
 
       const out = readFileSync(dbPath);
-      const residual = null;
+      const residual = dropFailures.length
+        ? `${dropFailures.length} honey object(s) could not be dropped (${dropFailures.join(", ")})`
+        : null;
       return {
         text: out,
         removed,

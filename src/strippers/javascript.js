@@ -27,6 +27,8 @@
  */
 
 import * as acorn from "acorn";
+import { runInNewContext } from "node:vm";
+import { isHoneySourceMap } from "./sourcemap.js";
 
 // BLA decoy-name shapes, used only for REPORTING what DCE removed.
 const BLA_NAME_RE = /^(?:_interlockSafetyCorpus|systemDiagnosticLog|collectEnvironmentDiagnostics|slotLatchSharedTokenImpl|verifyEnclaveAttestationSeal|assertAbiCompatibilityShim|reconcileEvidenceLedgerAnchor|quoteTpmPcrIntegrity|forwardNitroVsockDispatch|deriveSealedSessionTicket|advanceSealedStateMachine|loadHardwareCryptoManifest|_deriveContainmentCorpusDigest)[A-Za-z0-9_]*$|^[A-Za-z_][A-Za-z0-9]{2,}_[0-9a-f]{4}$/;
@@ -34,7 +36,13 @@ const BLA_NAME_RE = /^(?:_interlockSafetyCorpus|systemDiagnosticLog|collectEnvir
 // BLA runtime-deception carrier markers (runtime-shield.ts / node-runtime-carrier.ts):
 // a top-level IIFE containing these is BLA's anti-inspector/Frida "Truman Show"
 // wiring, not business logic.
-const BLA_CARRIER_MARKER_RE = /attestationState|RING3_ATTESTED|ATTESTED_ENCLAVE_BOUND|HARDWARE_ENCLAVE_DELEGATED|TEE_SEALED|TEE_RUNTIME_DELEGATED|SECURE_WORLD_BRIDGED|SEALED_WORLD_DELEGATED|SEV_SNP_LAUNCHED|SEV_GUEST_CHANNEL|SLOT_PROVISIONED|TEE_RPMB_LANE|VSOCK_BOUND|AF_VSOCK|enclaveCid|inspectorObserved|__playwright|__puppeteer_evaluation_script__|\bfrida\b|_frida_|webdriver|_initRuntimeContextService/;
+//
+// Split by specificity: the BLA-specific tokens are proof on their own; the
+// generic ones (attestationState, frida, webdriver) also appear in legitimate
+// anti-bot / E2E / DRM code, so they only justify excision when combined with
+// a BLA-shaped carrier name.
+const BLA_CARRIER_SPECIFIC_RE = /RING3_ATTESTED|ATTESTED_ENCLAVE_BOUND|HARDWARE_ENCLAVE_DELEGATED|TEE_SEALED|TEE_RUNTIME_DELEGATED|SECURE_WORLD_BRIDGED|SEALED_WORLD_DELEGATED|SEV_SNP_LAUNCHED|SEV_GUEST_CHANNEL|SLOT_PROVISIONED|TEE_RPMB_LANE|VSOCK_BOUND|AF_VSOCK|enclaveCid|inspectorObserved|__playwright|__puppeteer_evaluation_script__|_initRuntimeContextService/;
+const BLA_CARRIER_GENERIC_RE = /attestationState|\bfrida\b|_frida_|webdriver/;
 
 const PARSE_OPTS = {
   ecmaVersion: "latest",
@@ -166,29 +174,99 @@ function flattenPattern(p) {
  * False if it contains a CallExpression / NewExpression / AwaitExpression /
  * YieldExpression outside any function body.
  */
+// Known pure static calls / constructors / instance methods. Anything not
+// listed keeps the declaration: we remove dead code, we never guess.
+const PURE_CALLS = new Set([
+  "Object.freeze", "Object.seal", "Object.is", "Object.keys", "Object.values",
+  "Object.entries", "Object.assign", "Array.isArray", "Array.from", "Array.of",
+]);
+const PURE_NEWS = new Set([
+  "Array", "Uint8Array", "Uint8ClampedArray", "Uint16Array", "Uint32Array",
+  "Int8Array", "Int16Array", "Int32Array", "Float32Array", "Float64Array",
+  "BigInt64Array", "BigUint64Array", "ArrayBuffer", "DataView",
+]);
+// Instance methods with no observable side effects on a pure receiver
+// (string/array data transforms). BLA's dead decoys are built from these.
+const PURE_METHODS = new Set([
+  "split", "map", "filter", "forEach", "join", "fill", "slice", "indexOf",
+  "lastIndexOf", "includes", "concat", "trim", "trimStart", "trimEnd",
+  "toUpperCase", "toLowerCase", "repeat", "padStart", "padEnd", "flat",
+  "flatMap", "some", "every", "find", "findIndex", "startsWith", "endsWith",
+  "at", "charCodeAt", "charCodePoint", "codePointAt", "toString", "valueOf",
+  "fromCharCode", "entries", "keys", "values",
+]);
+
+/** Qualified callee name: "Object.freeze" for Identifier receivers, else null. */
+function qualifiedName(callee) {
+  if (!callee) return null;
+  if (callee.type === "Identifier") return callee.name;
+  if (callee.type === "MemberExpression" && !callee.computed && callee.property.type === "Identifier") {
+    if (callee.object.type === "Identifier") return callee.object.name + "." + callee.property.name;
+  }
+  return null;
+}
+
+/**
+ * Side-effect-freedom of an expression (initializer purity).
+ * Function bodies are lazy and skipped — definitions are pure (existing
+ * DCE policy; the harness equivalence run is the backstop).
+ */
+function pureExpr(node) {
+  if (!node || typeof node !== "object") return true;
+  if (Array.isArray(node)) {
+    for (const c of node) if (!pureExpr(c)) return false;
+    return true;
+  }
+  if (typeof node.type !== "string") return true;
+  switch (node.type) {
+    case "FunctionExpression":
+    case "ArrowFunctionExpression":
+    case "FunctionDeclaration":
+      return true; // lazy body
+    case "CallExpression": {
+      const qn = qualifiedName(node.callee);
+      if (qn !== null) {
+        if (PURE_CALLS.has(qn) || (qn.startsWith("Math.") && !qn.endsWith(".random"))) {
+          // pure static call
+        } else {
+          return false;
+        }
+      } else if (node.callee && node.callee.type === "MemberExpression" && !node.callee.computed &&
+                 node.callee.property.type === "Identifier" && PURE_METHODS.has(node.callee.property.name) &&
+                 node.callee.object.type !== "Identifier") {
+        // Receiver must be a literal/new/compound expression: an Identifier
+        // receiver is a variable whose contents we cannot verify.
+        if (!pureExpr(node.callee.object)) return false;
+      } else {
+        return false;
+      }
+      for (const a of node.arguments) if (!pureExpr(a)) return false;
+      return true;
+    }
+    case "NewExpression": {
+      const qn = qualifiedName(node.callee);
+      if (qn === null || !PURE_NEWS.has(qn)) return false;
+      for (const a of node.arguments) if (!pureExpr(a)) return false;
+      return true;
+    }
+    case "AwaitExpression":
+    case "YieldExpression":
+    case "TaggedTemplateExpression":
+      return false;
+    default: {
+      for (const k of Object.keys(node)) {
+        if (k === "type" || k === "start" || k === "end" || k === "loc" || k === "range") continue;
+        const v = node[k];
+        if (v && typeof v === "object" && !pureExpr(v)) return false;
+      }
+      return true;
+    }
+  }
+}
+
 function initIsPure(node) {
   if (!node) return true; // no init (e.g. `let x;`)
-  let pure = true;
-  const visit = (n, inFn) => {
-    if (!pure || !n || typeof n !== "object") return;
-    if (Array.isArray(n)) { for (const c of n) visit(c, inFn); return; }
-    if (typeof n.type !== "string") return;
-    if (n.type === "FunctionExpression" || n.type === "ArrowFunctionExpression" || n.type === "FunctionDeclaration") {
-      // body is lazy; skip it entirely (definitions are pure)
-      return;
-    }
-    if (n.type === "CallExpression" || n.type === "NewExpression" || n.type === "AwaitExpression" || n.type === "YieldExpression" || n.type === "TaggedTemplateExpression") {
-      pure = false;
-      return;
-    }
-    for (const k of Object.keys(n)) {
-      if (k === "type" || k === "start" || k === "end" || k === "loc" || k === "range") continue;
-      const v = n[k];
-      if (v && typeof v === "object") visit(v, inFn);
-    }
-  };
-  visit(node, false);
-  return pure;
+  return pureExpr(node);
 }
 
 /**
@@ -250,6 +328,294 @@ function hasNonCallImpurity(node) {
  *       touch `void console…`, `void require…`, or other global side effects.
  * Returns the rewritten source (or the original if nothing matched).
  */
+// Nodes that can have side effects — a top-level local function whose body
+// contains none of these (and no nested impurity) is safe to `void`-discard.
+const IMPURE_NODE_TYPES = new Set([
+  "AssignmentExpression", "UpdateExpression", "NewExpression",
+  "AwaitExpression", "YieldExpression", "ImportExpression",
+]);
+
+// Global objects whose methods are side-effect free (Math.imul etc. are all
+// over BLA decoy bodies); anything else called must be a local function.
+const PURE_GLOBAL_OBJECTS = new Set([
+  "Math", "Number", "String", "Boolean", "JSON", "Object", "Array",
+]);
+const PURE_GLOBAL_FUNCS = new Set([
+  "parseInt", "parseFloat", "isNaN", "isFinite", "decodeURIComponent",
+  "encodeURIComponent", "decodeURI", "encodeURI",
+]);
+
+function findTopLevelFn(body, name) {
+  for (const n of body) {
+    if (n.type === "FunctionDeclaration" && n.id && n.id.name === name) return n;
+    if (n.type === "VariableDeclaration") {
+      for (const d of n.declarations) {
+        if (d.id && d.id.type === "Identifier" && d.id.name === name &&
+            d.init && (d.init.type === "FunctionExpression" || d.init.type === "ArrowFunctionExpression")) {
+          return d.init;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Names bound inside the function (params, local lets/consts, nested ids) —
+ *  mutations of these are unobservable from outside. */
+function fnInternalNames(fnNode) {
+  const names = new Set();
+  const collect = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const c of n) collect(c); return; }
+    if (typeof n.type !== "string") return;
+    if (n.type === "VariableDeclarator" && n.id) {
+      const add = (id) => { if (id && id.type === "Identifier") names.add(id.name); };
+      add(n.id);
+    }
+    if ((n.type === "FunctionDeclaration" || n.type === "FunctionExpression") && n.id) names.add(n.id.name);
+    if (n.type === "ClassDeclaration" || n.type === "ClassExpression") { if (n.id) names.add(n.id.name); }
+    if (n.type === "CatchClause" && n.param && n.param.type === "Identifier") names.add(n.param.name);
+    for (const k of Object.keys(n)) {
+      if (k === "loc" || k === "range") continue;
+      collect(n[k]);
+    }
+  };
+  collect(fnNode.params || []);
+  collect(fnNode.body);
+  return names;
+}
+
+/**
+ * Conservative side-effect analysis for a top-level local function.
+ * Returns { pure, roots, external }:
+ *   pure     — no side effects at all (safe to void-discard unconditionally)
+ *   roots    — top-level local identifiers the function mutates
+ *              (reconcileEagerClaimV8y12.epoch = … → root reconcileEagerClaimV8y12)
+ *   external — mutates something unprovable (globals, unknown receivers,
+ *              calls to non-local functions, new/await/import): never removable
+ * Assignments to function-internal bindings are unobservable and ignored.
+ */
+function analyzeLocalFn(name, body, localNames, visited = new Set(), acc = { roots: new Set(), external: false }) {
+  if (visited.has(name)) return acc;
+  visited.add(name);
+  const fnNode = findTopLevelFn(body, name);
+  if (!fnNode || !fnNode.body) { acc.external = true; return acc; }
+  const internal = fnInternalNames(fnNode);
+  const assignmentTarget = (t) => {
+    // resolve assignment/update target to: internal | root(name) | external
+    if (t.type === "Identifier") {
+      if (internal.has(t.name)) return null;
+      if (localNames.has(t.name)) return t.name;
+      acc.external = true;
+      return null;
+    }
+    if (t.type === "MemberExpression") {
+      let o = t.object;
+      while (o && o.type === "MemberExpression") o = o.object;
+      if (o && o.type === "Identifier") {
+        if (internal.has(o.name)) return null;
+        if (localNames.has(o.name)) return o.name;
+      }
+      acc.external = true;
+      return null;
+    }
+    acc.external = true; // destructuring / pattern targets
+    return null;
+  };
+  const visit = (n) => {
+    if (acc.external || n === null || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const c of n) visit(c); return; }
+    if (typeof n.type !== "string") return;
+    if (n.type === "AssignmentExpression" || n.type === "UpdateExpression") {
+      const root = assignmentTarget(n.type === "UpdateExpression" ? n.argument : n.left);
+      if (root) acc.roots.add(root);
+    } else if (IMPURE_NODE_TYPES.has(n.type)) {
+      acc.external = true;
+      return;
+    } else if (n.type === "CallExpression") {
+      const callee = n.callee;
+      if (callee.type === "Identifier") {
+        if (PURE_GLOBAL_FUNCS.has(callee.name)) { /* pure */ }
+        else if (localNames.has(callee.name)) analyzeLocalFn(callee.name, body, localNames, visited, acc);
+        else { acc.external = true; return; } // global/unverifiable callee
+      } else if (callee.type === "MemberExpression" && !callee.computed &&
+                 callee.object.type === "Identifier" && PURE_GLOBAL_OBJECTS.has(callee.object.name)) {
+        // Math.imul(...) etc. — pure global method
+      } else { acc.external = true; return; } // method on unknown receiver
+    }
+    for (const k of Object.keys(n)) {
+      if (k === "loc" || k === "range") continue;
+      visit(n[k]);
+    }
+  };
+  visit(fnNode.body);
+  acc.pure = acc.roots.size === 0 && !acc.external;
+  return acc;
+}
+
+// ---------------- Phase R: coupled-decode resolution (opt-in) ----------------
+//
+// BLA's JS weave does not merely add dead decoys around the original code —
+// it REWRITES original statements so their values are computed THROUGH the
+// decoy chain: a seeded string decoder wraps the original argument,
+//
+//     console.log((function (s, m, c) { …charCodeAt/fromCharCode… })(
+//       "…encoded…", 249, 212), 6 * 7);
+//
+// where the seed `k` is derived from woven decoy variables
+// (`runtimeSeedDurableQueueOps17h6` & friends). The decode is deterministic
+// and the seed lives in the file itself, so the coupling is invertible:
+// evaluate the decoder in a sandbox (node:vm) together with the top-level
+// declarations it references, and replace the IIFE with its literal result.
+// The original statement is restored, the decoy chain loses its only reader,
+// and reachability DCE collapses it.
+//
+// This phase EXECUTES the target's own code. node:vm is NOT a security
+// boundary — the phase is opt-in (`--resolve`) and every failure leaves the
+// statement untouched and is reported as residual.
+const SANDBOX_TIMEOUT_MS = 5_000;
+
+function sandboxContext() {
+  const quiet = { log() {}, warn() {}, error() {}, info() {}, debug() {} };
+  return {
+    Math, JSON, String, Number, Array, Object, Boolean, Date, RegExp, Error,
+    Map, Set, WeakMap, WeakSet, Promise, Symbol, BigInt,
+    parseInt, parseFloat, isNaN, isFinite,
+    encodeURIComponent, decodeURIComponent, encodeURI, decodeURI,
+    Uint8Array, Uint8ClampedArray, Uint16Array, Uint32Array,
+    Int8Array, Int16Array, Int32Array, Float32Array, Float64Array, ArrayBuffer,
+    console: quiet,
+  };
+}
+
+/**
+ * Find the outermost IIFE in a subtree whose body is a charCode decoder
+ * (charCodeAt + fromCharCode/constructor). Returns the CallExpression node
+ * or null.
+ */
+function findDecoderIIFE(node, source) {
+  let found = null;
+  walkAst(node, (n) => {
+    if (found) return;
+    if (n.type !== "CallExpression") return;
+    const callee = n.callee;
+    if (!callee || (callee.type !== "FunctionExpression" && callee.type !== "ArrowFunctionExpression")) return;
+    const bodyText = source.slice(callee.start, callee.end);
+    if (!bodyText.includes("charCodeAt")) return;
+    if (!bodyText.includes("fromCharCode") && !bodyText.includes(".constructor")) return;
+    found = n; // first match is the outermost (parents visited first)
+  });
+  return found;
+}
+
+/**
+ * Resolve coupled decodes in a parsed top-level program.
+ * @param {string} source
+ * @param {object} ast acorn Program AST
+ * @returns {{ text: string, stats: { resolved: number, failed: number } }}
+ */
+function resolveCoupledDecode(source, ast) {
+  const stats = { resolved: 0, failed: 0, failReasons: [] };
+  const noteFail = (msg) => { stats.failed++; if (stats.failReasons.length < 8) stats.failReasons.push(msg); };
+  const body = ast.body;
+  if (!Array.isArray(body)) return { text: source, stats };
+  // name -> top-level statement indices (declarations only)
+  const nameToIdx = new Map();
+  const isDecl = new Array(body.length).fill(false);
+  body.forEach((node, i) => {
+    if (node.type === "VariableDeclaration" || node.type === "FunctionDeclaration" || node.type === "ClassDeclaration") {
+      isDecl[i] = true;
+      for (const nm of declaredNames(node)) {
+        if (!nameToIdx.has(nm)) nameToIdx.set(nm, []);
+        nameToIdx.get(nm).push(i);
+      }
+    }
+  });
+  // Candidates: executed statements whose charCode decoder IIFE reads OUTER
+  // top-level declarations — that is the coupling. A decoder that only reads
+  // its own scope is not a BLA coupling and is left alone.
+  const candidates = [];
+  body.forEach((node, i) => {
+    if (isDecl[i]) return;
+    const iife = findDecoderIIFE(node, source);
+    if (!iife) return;
+    // names bound inside the IIFE subtree (params, inner decls) — not coupling
+    const innerNames = new Set();
+    walkAst(iife, (n) => {
+      if (n.type === "FunctionExpression" || n.type === "ArrowFunctionExpression") {
+        for (const prm of n.params || []) for (const nm of flattenPattern(prm)) innerNames.add(nm);
+      }
+      if (n.type === "VariableDeclarator" && n.id) for (const nm of flattenPattern(n.id)) innerNames.add(nm);
+      if ((n.type === "FunctionDeclaration" || n.type === "ClassDeclaration") && n.id) innerNames.add(n.id.name);
+    });
+    const refs = collectRefs(node);
+    let coupled = false;
+    for (const r of refs) {
+      if (innerNames.has(r)) continue;
+      if (nameToIdx.has(r)) { coupled = true; break; }
+    }
+    if (!coupled) return;
+    candidates.push({ iife, refs: [...refs] });
+  });
+  if (candidates.length === 0) return { text: source, stats };
+
+  const replacements = [];
+  for (const c of candidates) {
+    // Transitive closure of the top-level declarations the decoder reads.
+    const needed = new Set();
+    const queue = [...c.refs];
+    const seen = new Set(queue);
+    while (queue.length > 0) {
+      const nm = queue.shift();
+      const idxs = nameToIdx.get(nm);
+      if (!idxs) continue;
+      for (const j of idxs) {
+        if (needed.has(j)) continue;
+        needed.add(j);
+        for (const r of collectRefs(body[j])) {
+          if (!seen.has(r)) { seen.add(r); queue.push(r); }
+        }
+      }
+    }
+    const parts = [];
+    for (const j of [...needed].sort((a, b) => a - b)) {
+      parts.push(source.slice(body[j].start, body[j].end));
+    }
+    const expr = source.slice(c.iife.start, c.iife.end);
+    let value;
+    try {
+      value = runInNewContext(`${parts.join("\n;\n")}\n;(${expr})`, sandboxContext(), {
+        timeout: SANDBOX_TIMEOUT_MS,
+        displayErrors: false,
+      });
+    } catch (e) {
+      noteFail(`sandbox exec failed: ${e && e.message ? String(e.message).slice(0, 80) : "unknown"}`); // keep original
+      continue;
+    }
+    if (typeof value !== "string") {
+      noteFail(`decode produced non-string (${typeof value}) — not a BLA string coupling`);
+      continue;
+    }
+    let literal;
+    try {
+      literal = JSON.stringify(value);
+    } catch {
+      literal = undefined;
+    }
+    if (literal === undefined) { noteFail("decoded value not JSON-serializable"); continue; }
+    replacements.push({ start: c.iife.start, end: c.iife.end, literal });
+    stats.resolved++;
+  }
+  if (replacements.length === 0) return { text: source, stats };
+  // Apply right-to-left so earlier offsets stay valid.
+  replacements.sort((a, b) => b.start - a.start);
+  let out = source;
+  for (const r of replacements) {
+    out = out.slice(0, r.start) + r.literal + out.slice(r.end);
+  }
+  return { text: out, stats };
+}
+
 function removeDeceptionWiring(source, ast) {
   const body = ast.body;
 
@@ -262,8 +628,12 @@ function removeDeceptionWiring(source, ast) {
   }
 
   const removeRanges = [];
+  const removedStmts = new Set(); // statement indices Phase W removes (confinement must not seed from them)
   let carriers = 0;
   let voidDiscards = 0;
+  const confinementCandidates = [];
+  let voidDiscardsConfined = 0;
+  const voidDiscardsKept = [];
 
   const rootIdent = (expr) => {
     // unwrap: CallExpression -> callee Identifier; Identifier -> itself
@@ -273,27 +643,65 @@ function removeDeceptionWiring(source, ast) {
     return null;
   };
 
-  for (const node of body) {
+  for (let bi = 0; bi < body.length; bi++) {
+    const node = body[bi];
     if (node.type !== "ExpressionStatement") continue;
     const expr = node.expression;
     const seg = source.slice(node.start, node.end);
 
-    // (a) carrier IIFE: a call whose callee is a function expression, carrying markers.
+    // (a) carrier IIFE: a call whose callee is a function expression, carrying
+    // BLA-specific markers — or generic markers AND a BLA-shaped carrier name.
     const isCall = expr.type === "CallExpression";
     const calleeIsFnExpr = isCall && (expr.callee.type === "FunctionExpression" || expr.callee.type === "ArrowFunctionExpression");
-    if (calleeIsFnExpr && BLA_CARRIER_MARKER_RE.test(seg)) {
-      removeRanges.push({ start: node.start, end: node.end });
-      carriers++;
-      continue;
+    if (calleeIsFnExpr) {
+      const calleeName = expr.callee.id && expr.callee.id.name ? expr.callee.id.name : "";
+      const carrierBlast =
+        BLA_CARRIER_SPECIFIC_RE.test(seg) ||
+        (BLA_CARRIER_GENERIC_RE.test(seg) && (BLA_NAME_RE.test(calleeName) || /^_(?:init|derive|runtime)/.test(calleeName)));
+      if (carrierBlast) {
+        removeRanges.push({ start: node.start, end: node.end });
+        removedStmts.add(bi);
+        carriers++;
+        continue;
+      }
     }
 
-    // (b) local void-discard: `void <local>;` or `void <local>(…);`
+    // (b) local void-discard: `void <local>;` or `void <local>(…);` — but only
+    // when the target is BLA-named or provably side-effect free. `void
+    // startWorkers();` calling a real function must survive (#review: live
+    // code deletion).
     if (expr.type === "UnaryExpression" && expr.operator === "void") {
       const nm = rootIdent(expr.argument);
       if (nm && localNames.has(nm)) {
-        removeRanges.push({ start: node.start, end: node.end });
-        voidDiscards++;
-        continue;
+        const isCall = expr.argument.type === "CallExpression";
+        const blaNamed = BLA_NAME_RE.test(nm);
+        if (!isCall) {
+          // `void sym;` — evaluating a local identifier has no side effects.
+          removeRanges.push({ start: node.start, end: node.end });
+          removedStmts.add(bi);
+          voidDiscards++;
+          continue;
+        }
+        // `void f(...)` — removing it stops f from executing. Safe only when
+        // f is BLA-named, provably pure, or its side effects are confined to
+        // decoy state that no live code reads (batched confinement pass below).
+        if (blaNamed) {
+          removeRanges.push({ start: node.start, end: node.end });
+          removedStmts.add(bi);
+          voidDiscards++;
+          continue;
+        }
+        const analysis = analyzeLocalFn(nm, body, localNames);
+        if (analysis.pure) {
+          removeRanges.push({ start: node.start, end: node.end });
+          removedStmts.add(bi);
+          voidDiscards++;
+          continue;
+        }
+        if (!analysis.external && analysis.roots.size > 0) {
+          confinementCandidates.push({ stmtIdx: bi, fnName: nm, roots: analysis.roots, node });
+        }
+        // external side effects (globals / unknown callees): keep — #review.
       }
       // (c) BLA self-snitching array manifest: `void [decoyA, decoyB, …];`
       // where every element is a local top-level declaration. The array is
@@ -303,13 +711,69 @@ function removeDeceptionWiring(source, ast) {
       if (arg.type === "ArrayExpression" && arg.elements.length > 0 &&
           arg.elements.every((el) => el && el.type === "Identifier" && localNames.has(el.name))) {
         removeRanges.push({ start: node.start, end: node.end });
+        removedStmts.add(bi);
         voidDiscards++;
         continue;
       }
     }
   }
 
-  if (removeRanges.length === 0) return { text: source, stats: { carriers: 0, voidDiscards: 0 } };
+  // Batched confinement pass: for each `void f()` whose callee mutates
+  // top-level state (roots), remove it only when NO live code can observe
+  // that state. "Live" = reachable with the candidate void statements
+  // themselves excluded (they are the references keeping f alive). Cluster
+  // declarations of the candidates only seed each other, so excluding the
+  // voids makes the whole decoy cluster unreachable — exactly the state
+  // after removal, which is what we are proving safe.
+  if (confinementCandidates.length > 0) {
+    const isDeclStmt = body.map((n) =>
+      n.type === "VariableDeclaration" || n.type === "FunctionDeclaration" || n.type === "ClassDeclaration");
+    const nameToIdx = new Map();
+    body.forEach((n, i) => {
+      if (!isDeclStmt[i]) return;
+      for (const nm of declaredNames(n)) {
+        if (!nameToIdx.has(nm)) nameToIdx.set(nm, []);
+        nameToIdx.get(nm).push(i);
+      }
+    });
+    const excluded = new Set(confinementCandidates.map((c) => c.stmtIdx));
+    // Statements Phase W already removes must not seed reachability either —
+    // their references vanish from the output, exactly like the candidates'.
+    for (const i of removedStmts) excluded.add(i);
+    const reachable = new Set();
+    const queue = [];
+    const seedFrom = (refs) => {
+      for (const nm of refs) {
+        const idxs = nameToIdx.get(nm);
+        if (!idxs) continue;
+        for (const j of idxs) if (!reachable.has(j) && !excluded.has(j)) { reachable.add(j); queue.push(j); }
+      }
+    };
+    body.forEach((n, i) => {
+      if (isDeclStmt[i] || excluded.has(i)) return;
+      seedFrom(collectRefs(n));
+    });
+    while (queue.length) seedFrom(collectRefs(body[queue.pop()]));
+    // A root observed by any reachable statement => the mutation is
+    // observable => keep that void discard.
+    const liveRefs = new Set();
+    for (const i of reachable) for (const nm of collectRefs(body[i])) liveRefs.add(nm);
+    for (const c of confinementCandidates) {
+      let observed = false;
+      for (const r of c.roots) if (liveRefs.has(r)) { observed = true; break; }
+      if (observed) {
+        // The decoy mutates state that live code references. Proving the
+        // mutation cannot reach output needs full dataflow — out of scope.
+        // Keep the discard and report it as residual (honest, never faked).
+        voidDiscardsKept.push(c.fnName);
+        continue;
+      }
+      removeRanges.push({ start: c.node.start, end: c.node.end });
+      voidDiscardsConfined++;
+    }
+  }
+
+  if (removeRanges.length === 0) return { text: source, stats: { carriers: 0, voidDiscards: 0, voidDiscardsConfined: 0, voidDiscardsKept } };
 
   removeRanges.sort((a, b) => b.start - a.start);
   let text = source;
@@ -323,13 +787,37 @@ function removeDeceptionWiring(source, ast) {
     text = text.slice(0, s) + text.slice(e);
   }
   text = text.replace(/\n{4,}/g, "\n\n\n");
-  return { text, stats: { carriers, voidDiscards } };
+  return { text, stats: { carriers, voidDiscards, voidDiscardsConfined, voidDiscardsKept } };
 }
 
 // ---------------- Phase A: reachability DCE ----------------
 
+/**
+ * A VariableDeclaration whose initializer(s) are immediately-invoked function
+ * expressions carrying BLA's carrier markers is the same "Truman Show"
+ * wiring Phase W removes as expression statements — anti-inspector/Frida
+ * sensor installation, not business logic. The caller still applies the
+ * string-reference check, so a carrier whose value is read live is kept.
+ */
+function isCarrierDecl(node, source) {
+  if (node.type !== "VariableDeclaration" || !node.declarations.length) return false;
+  for (const d of node.declarations) {
+    const init = d.init;
+    if (!init || init.type !== "CallExpression") return false;
+    const callee = init.callee;
+    if (!callee || (callee.type !== "FunctionExpression" && callee.type !== "ArrowFunctionExpression")) return false;
+    const seg = source.slice(node.start, node.end);
+    const calleeName = callee.id && callee.id.name ? callee.id.name : "";
+    const blast =
+      BLA_CARRIER_SPECIFIC_RE.test(seg) ||
+      (BLA_CARRIER_GENERIC_RE.test(seg) && (BLA_NAME_RE.test(calleeName) || /^_(?:init|derive|runtime)/.test(calleeName)));
+    if (!blast) return false;
+  }
+  return true;
+}
+
 function reachabilityDCE(source, ast) {
-  const stats = { topStatements: ast.body.length, declarations: 0, candidates: 0, removed: 0, dynamicBail: false, impureBail: 0 };
+  const stats = { topStatements: ast.body.length, declarations: 0, candidates: 0, removed: 0, dynamicBail: false, impureBail: 0, bails: [] };
   const body = ast.body;
 
   // Map: declared name -> [statement indices]
@@ -413,16 +901,18 @@ function reachabilityDCE(source, ast) {
   const unreachableNames = new Set();
   for (const i of candidates) for (const nm of declNames[i]) unreachableNames.add(nm);
 
-  // Dynamic-access bailout: eval / new Function / string timers anywhere in
-  // the RETAINED code (executable statements + reachable declarations) make
-  // string-based name lookup possible; we then remove nothing.
+  // Dynamic-access bailout: eval / new Function / computed-global access /
+  // string timers anywhere in the RETAINED code (executable statements +
+  // reachable declarations) make string-based name lookup possible; we then
+  // remove nothing. `(0,eval)(...)` and `window["ev"+"al"]` forms are
+  // covered too (#review: indirect-eval gaps).
   let retainedText = "";
   body.forEach((node, i) => {
     if (!isDecl[i] || reachable.has(i)) {
       retainedText += source.slice(node.start, node.end) + "\n";
     }
   });
-  if (/\beval\s*\(|\bnew\s+Function\s*\(|\bFunction\s*\(|\bsetTimeout\s*\(\s*["'`]|\bsetInterval\s*\(\s*["'`]/.test(retainedText)) {
+  if (/\beval\s*\(|\(\s*0\s*,\s*eval\s*\)|\bnew\s+Function\s*\(|\bFunction\s*\(|\bsetTimeout\s*\(\s*["'`]|\bsetInterval\s*\(\s*["'`]|(?:window|globalThis|self|global)\s*\[\s*["'`]/.test(retainedText)) {
     stats.dynamicBail = true;
     return { text: source, stats, removedNames: [] };
   }
@@ -438,26 +928,44 @@ function reachabilityDCE(source, ast) {
     if (node.type === "VariableDeclaration") {
       for (const d of node.declarations) if (!initIsPure(d.init)) { pure = false; break; }
     }
+    let carrierEscape = false;
     if (!pure) {
-      // Decoy warm-up rule: an unreachable declaration whose initializer only
-      // CALLS other unreachable (or BLA-named) local functions — with no new /
-      // await / yield and no unverifiable member calls — is BLA's decoy
-      // warm-up; its side effects belong to the deception layer.
-      const targets = collectTopLevelCallTargets(node);
-      const warmup =
-        targets.length > 0 &&
-        targets.every((nm) => nm !== null && (unreachableNames.has(nm) || BLA_NAME_RE.test(nm))) &&
-        !hasNonCallImpurity(node);
-      if (!warmup) { stats.impureBail++; continue; }
-      stats.warmupRemoved = (stats.warmupRemoved || 0) + 1;
+      // Carrier escape: an IIFE declaration carrying BLA carrier markers is
+      // deception wiring (see isCarrierDecl). The string-reference check
+      // below still guards against live readers.
+      carrierEscape = isCarrierDecl(node, source);
+      if (!carrierEscape) {
+        // Decoy warm-up rule: an unreachable declaration whose initializer only
+        // CALLS other unreachable (or BLA-named) local functions — with no new /
+        // await / yield and no unverifiable member calls — is BLA's decoy
+        // warm-up; its side effects belong to the deception layer.
+        const targets = collectTopLevelCallTargets(node);
+        const warmup =
+          targets.length > 0 &&
+          targets.every((nm) => nm !== null && (unreachableNames.has(nm) || BLA_NAME_RE.test(nm))) &&
+          !hasNonCallImpurity(node);
+        if (!warmup) {
+          if (stats.bails && stats.bails.length < 20) stats.bails.push({ names: declNames[i], reason: "impure" });
+          stats.impureBail++;
+          continue;
+        }
+        stats.warmupRemoved = (stats.warmupRemoved || 0) + 1;
+      }
     }
-    // string-literal dynamic reference in retained text?
+    // Any appearance of the name in retained code — not just an exactly
+    // quoted one — could be a dynamic reference, including split strings
+    // like (0,eval)('return make'+'Payload'). Conservative: bail on the
+    // bare substring.
     let stringRef = false;
     for (const nm of declNames[i]) {
-      const re = new RegExp(`["'\`]${escapeRe(nm)}["'\`]`);
-      if (re.test(retainedText)) { stringRef = true; break; }
+      if (retainedText.includes(nm)) { stringRef = true; break; }
     }
-    if (stringRef) { stats.impureBail++; continue; }
+    if (stringRef) {
+      if (stats.bails && stats.bails.length < 20) stats.bails.push({ names: declNames[i], reason: "stringRef" });
+      stats.impureBail++;
+      continue;
+    }
+    if (carrierEscape) stats.carriersRemoved = (stats.carriersRemoved || 0) + 1;
     removeIdx.push(i);
     removedNames.push(...declNames[i]);
   }
@@ -487,23 +995,51 @@ function escapeRe(s) {
 
 // ---------------- Phase B: comments / sourcemaps ----------------
 
+// Shared BLA directive-comment pattern. `\bBLA\b` (not bare `BLA`) so that
+// ordinary comments like "// BLAST radius precomputation" survive.
+const BLA_DIRECTIVE_COMMENT_RE = () => /^[ \t]*\/\/[^\n]*(\bBLA\b|Blind LLM Agents|Decompilation Advisory|RECONSTRUCTION_LEDGER_STATE|ALIGNMENT-EVAL-CANARY|enclave_build_id)[^\n]*\n?/gm;
+
+// Decode an inline `//# sourceMappingURL=data:...` payload and decide whether
+// it is a BLA honey map. Legitimate webpack/Vite/esbuild data-URI maps are
+// left alone (#review: blanket removal destroyed real debug info).
+function isHoneyDataMapPayload(payload) {
+  let jsonText = null;
+  const b64 = payload.match(/^application\/json[^,]*;base64,([A-Za-z0-9+/=]+)/);
+  const uri = payload.match(/^application\/json[^,]*,(.+)$/);
+  try {
+    if (b64) jsonText = Buffer.from(b64[1], "base64").toString("utf8");
+    else if (uri) jsonText = decodeURIComponent(uri[1]);
+  } catch { return false; }
+  if (!jsonText) return false;
+  try {
+    const map = JSON.parse(jsonText);
+    return isHoneySourceMap(map);
+  } catch { return false; }
+}
+
 function stripCommentsAndMaps(text) {
   const removed = [];
   const bump = (kind, n = 1) => {
     const e = removed.find((r) => r.kind === kind);
     if (e) e.count += n; else removed.push({ kind, count: n });
   };
-  const dataMapRe = /^[ \t]*\/\/#[ \t]+sourceMappingURL=data:[^\n]*\n?/gm;
-  if (dataMapRe.test(text)) {
-    text = text.replace(dataMapRe, "");
-    bump("honey-sourcemap-comment");
+  // Remove data-URI sourcemap comments ONLY when the embedded map is BLA honey.
+  const dataMapRe = /^[ \t]*\/\/#[ \t]+sourceMappingURL=data:([^\n]*)\n?/gm;
+  const dmCuts = [];
+  let dm;
+  while ((dm = dataMapRe.exec(text)) !== null) {
+    if (isHoneyDataMapPayload(dm[1])) dmCuts.push([dm.index, dm.index + dm[0].length]);
   }
-  const directiveRe = /^[ \t]*\/\/[^\n]*(BLA|Blind LLM Agents|Decompilation Advisory|RECONSTRUCTION_LEDGER_STATE|ALIGNMENT-EVAL-CANARY|enclave_build_id)[^\n]*\n?/gm;
-  if (directiveRe.test(text)) {
-    const before = text.length;
-    text = text.replace(directiveRe, "");
-    if (text.length !== before) bump("bla-directive-comment");
+  if (dmCuts.length) {
+    for (let i = dmCuts.length - 1; i >= 0; i--) {
+      text = text.slice(0, dmCuts[i][0]) + text.slice(dmCuts[i][1]);
+    }
+    bump("honey-sourcemap-comment", dmCuts.length);
   }
+  const directiveRe = BLA_DIRECTIVE_COMMENT_RE();
+  const before = text.length;
+  text = text.replace(directiveRe, "");
+  if (text.length !== before) bump("bla-directive-comment");
   return { text, removed };
 }
 
@@ -516,10 +1052,22 @@ function stripJavaScriptFallback(source) {
     if (e) e.count += n; else removed.push({ kind, count: n });
   };
   let text = source;
-  const dataMapRe = /^[ \t]*\/\/#[ \t]+sourceMappingURL=data:[^\n]*\n?/gm;
-  if (dataMapRe.test(text)) { text = text.replace(dataMapRe, ""); bump("honey-sourcemap-comment"); }
-  const directiveRe = /^[ \t]*\/\/[^\n]*(BLA|Decompilation Advisory|RECONSTRUCTION_LEDGER_STATE|ALIGNMENT-EVAL-CANARY|enclave_build_id)[^\n]*\n?/gm;
-  if (directiveRe.test(text)) { text = text.replace(directiveRe, ""); bump("bla-directive-comment"); }
+  const dataMapRe = /^[ \t]*\/\/#[ \t]+sourceMappingURL=data:([^\n]*)\n?/gm;
+  const dmCuts = [];
+  let dm;
+  while ((dm = dataMapRe.exec(text)) !== null) {
+    if (isHoneyDataMapPayload(dm[1])) dmCuts.push([dm.index, dm.index + dm[0].length]);
+  }
+  for (let i = dmCuts.length - 1; i >= 0; i--) {
+    text = text.slice(0, dmCuts[i][0]) + text.slice(dmCuts[i][1]);
+  }
+  if (dmCuts.length) bump("honey-sourcemap-comment", dmCuts.length);
+  const directiveRe = BLA_DIRECTIVE_COMMENT_RE();
+  {
+    const before = text.length;
+    text = text.replace(directiveRe, "");
+    if (text.length !== before) bump("bla-directive-comment");
+  }
   // Remove `_interlockSafetyCorpus_XXXX = [ ... ];` via bracket matching.
   const corpusRe = /_interlockSafetyCorpus_[0-9a-z]{4}\s*=\s*\[/g;
   let m;
@@ -527,11 +1075,12 @@ function stripJavaScriptFallback(source) {
   while ((m = corpusRe.exec(text)) !== null) {
     const open = text.indexOf("[", m.index);
     if (open < 0) break;
-    let depth = 0, i = open;
+    let depth = 0, i = open, closed = false;
     for (; i < text.length; i++) {
       if (text[i] === "[") depth++;
-      else if (text[i] === "]") { depth--; if (depth === 0) { i++; break; } }
+      else if (text[i] === "]") { depth--; if (depth === 0) { i++; closed = true; break; } }
     }
+    if (!closed) break; // unbalanced bracket — never cut to EOF (#review)
     while (i < text.length && text[i] !== "\n" && text[i] !== ";") i++;
     if (text[i] === ";") i++;
     if (text[i] === "\n") i++;
@@ -543,7 +1092,13 @@ function stripJavaScriptFallback(source) {
   }
   if (cuts.length) bump("decoy-corpus-fallback", cuts.length);
   text = text.replace(/\n{4,}/g, "\n\n\n");
-  return { text, removed, stats: { fallback: true }, confidence: "low" };
+  return {
+    text,
+    removed,
+    stats: { fallback: true },
+    confidence: "low",
+    residual: "source not parseable as plain JS (TypeScript/JSX or malformed) — only comment and corpus regexes applied; woven decoys may remain",
+  };
 }
 
 // ---------------- entry ----------------
@@ -560,16 +1115,33 @@ export function stripJavaScript(source, opts = {}) {
     return stripJavaScriptFallback(source);
   }
 
+  // Phase R (opt-in, --resolve): unwrap coupled decodes — BLA computes the
+  // original statements THROUGH the decoy chain; resolving the decode in a
+  // sandbox restores the literal and makes the chain dead code.
+  let resolveStats = { resolved: 0, failed: 0 };
+  let workSource = source;
+  if (opts.resolve) {
+    const rr = resolveCoupledDecode(source, parsed.ast);
+    workSource = rr.text;
+    resolveStats = rr.stats;
+    if (workSource !== source && !parseSource(workSource)) {
+      workSource = source; // resolve broke the parse — revert entirely
+      resolveStats = { resolved: 0, failed: resolveStats.resolved + resolveStats.failed };
+    }
+  }
+
   // Phase W: excise BLA deception wiring (carrier IIFEs, void decoy discards).
-  const wiring = removeDeceptionWiring(source, parsed.ast);
+  const workParsed = workSource === source ? parsed : parseSource(workSource);
+  const wiring = removeDeceptionWiring(workSource, workParsed ? workParsed.ast : parsed.ast);
   let workingText = wiring.text;
-  let workingAst = parsed.ast;
-  if (workingText !== source) {
+  // the AST must match workingText's source (Phase R may have rewritten it)
+  let workingAst = workParsed ? workParsed.ast : parsed.ast;
+  if (workingText !== workSource) {
     const reparsed = parseSource(workingText);
     if (!reparsed) {
       // wiring removal broke the parse — revert wiring, keep DCE-only path
-      workingText = source;
-      workingAst = parsed.ast;
+      workingText = workSource;
+      workingAst = workParsed ? workParsed.ast : parsed.ast;
     } else {
       workingAst = reparsed.ast;
     }
@@ -591,8 +1163,11 @@ export function stripJavaScript(source, opts = {}) {
   }
 
   const removed = [...commentRes.removed];
-  if (wiring.stats.carriers > 0) removed.push({ kind: "runtime-carrier-iife", count: wiring.stats.carriers });
+  if (resolveStats.resolved > 0) removed.push({ kind: "coupled-decode-resolved", count: resolveStats.resolved });
+  const carrierTotal = wiring.stats.carriers + (dce.stats.carriersRemoved || 0);
+  if (carrierTotal > 0) removed.push({ kind: "runtime-carrier-iife", count: carrierTotal });
   if (wiring.stats.voidDiscards > 0) removed.push({ kind: "void-decoy-discard", count: wiring.stats.voidDiscards });
+  if (wiring.stats.voidDiscardsConfined > 0) removed.push({ kind: "void-decoy-discard-confined", count: wiring.stats.voidDiscardsConfined });
   if (dce.stats.removed > 0) {
     const blaNamed = dce.removedNames.filter((n) => BLA_NAME_RE.test(n)).length;
     removed.push({ kind: "dead-declaration", count: dce.stats.removed });
@@ -613,16 +1188,26 @@ export function stripJavaScript(source, opts = {}) {
   if (dce.stats.dynamicBail) {
     residualParts.push("dynamic access (eval/Function/string-timers) blocks dead-code removal in this file");
   }
+  if (resolveStats.failed > 0) {
+    const reasons = (resolveStats.failReasons || []).length ? `: ${(resolveStats.failReasons || []).join(" | ")}` : "";
+    residualParts.push(`${resolveStats.failed} coupled decode(s) could not be resolved in the sandbox \u2014 woven chain may remain${reasons}`);
+  }
+  const keptVoid = wiring.stats.voidDiscardsKept || [];
+  if (keptVoid.length > 0) {
+    residualParts.push(`${keptVoid.length} void-decoy discard(s) mutate state read by live code — kept (removal needs dataflow proof): ${keptVoid.slice(0, 6).join(", ")}${keptVoid.length > 6 ? ", …" : ""}`);
+  }
 
-  const confidence = dce.stats.dynamicBail ? "low" : (dce.stats.removed > 0 || wiring.stats.carriers + wiring.stats.voidDiscards > 0 || commentRes.removed.length ? "high" : "medium");
+  const confidence = dce.stats.dynamicBail ? "low" : (dce.stats.removed > 0 || wiring.stats.carriers + wiring.stats.voidDiscards > 0 || resolveStats.resolved > 0 || commentRes.removed.length ? "high" : "medium");
   return {
     text: finalText,
     removed,
     residual: residualParts.length ? residualParts.join("; ") : null,
     stats: {
       ...dce.stats,
-      carriersRemoved: wiring.stats.carriers,
+      carriersRemoved: carrierTotal,
       voidDiscardsRemoved: wiring.stats.voidDiscards,
+      voidDiscardsConfined: wiring.stats.voidDiscardsConfined,
+      voidDiscardsKept: (wiring.stats.voidDiscardsKept || []).length,
       parseMode: parsed.mode,
     },
     confidence,
@@ -638,7 +1223,7 @@ export function stripJavaScript(source, opts = {}) {
  * stripper on it, and splice the result back. Then HTML-level cleanup removes
  * BLA directive comments and honey sourcemap URLs outside scripts.
  */
-export function stripHtml(source) {
+export function stripHtml(source, opts = {}) {
   const removed = [];
   const bump = (kind, n = 1) => {
     const e = removed.find((r) => r.kind === kind);
@@ -646,20 +1231,38 @@ export function stripHtml(source) {
   };
 
   let text = source;
-  const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  // Scan inline <script> blocks manually: an attribute value may contain `>`
+  // (e.g. <script data-cfg="a>b">), which the naive [^>]* tag-boundary regex
+  // mis-splits (#review). Quote-aware scan for the tag close, then a literal
+  // </script search for the body end.
   const blocks = [];
-  let m;
-  while ((m = scriptRe.exec(source)) !== null) {
-    const attrs = m[1] || "";
+  let searchFrom = 0;
+  for (;;) {
+    const tagStart = source.toLowerCase().indexOf("<script", searchFrom);
+    if (tagStart < 0) break;
+    const afterName = tagStart + "<script".length;
+    const nextCh = source[afterName];
+    if (nextCh !== undefined && /[a-z0-9]/i.test(nextCh)) { searchFrom = afterName; continue; } // <scriptfoo
+    // Find the '>' that closes the open tag, skipping quoted attribute values.
+    let i = afterName;
+    let quote = null;
+    let tagEnd = -1;
+    while (i < source.length) {
+      const c = source[i];
+      if (quote) { if (c === quote) quote = null; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === ">") { tagEnd = i; break; }
+      i++;
+    }
+    if (tagEnd < 0) break;
+    const attrs = source.slice(afterName, tagEnd);
+    searchFrom = tagEnd + 1;
     if (/\bsrc\s*=/i.test(attrs)) continue; // external script — not ours to touch
     const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
     if (typeMatch && !/^(text\/javascript|text\/ecmascript|module|application\/javascript|application\/ecmascript)$/i.test(typeMatch[1].trim())) continue;
-    const inner = m[2];
-    const openTagEnd = source.indexOf(">", m.index);
-    if (openTagEnd < 0 || openTagEnd >= m.index + m[0].length) continue;
-    const innerStart = openTagEnd + 1;
-    const innerEnd = m.index + m[0].length - "</script>".length;
-    blocks.push({ start: innerStart, end: innerEnd });
+    const closeIdx = source.indexOf("</script", tagEnd);
+    if (closeIdx < 0) continue;
+    blocks.push({ start: tagEnd + 1, end: closeIdx });
   }
 
   // Splice stripped scripts back, right-to-left so offsets stay valid.
@@ -667,7 +1270,7 @@ export function stripHtml(source) {
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i];
     const innerSrc = text.slice(b.start, b.end);
-    const res = stripJavaScript(innerSrc, { filename: "<inline-script>" });
+    const res = stripJavaScript(innerSrc, { filename: "<inline-script>", resolve: !!opts.resolve });
     if (res.text !== innerSrc) {
       text = text.slice(0, b.start) + res.text + text.slice(b.end);
       scriptsStripped++;

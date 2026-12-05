@@ -17,24 +17,87 @@
  */
 
 import { createHash } from "node:crypto";
+import * as acorn from "acorn";
 import { stripJavaScript } from "./javascript.js";
 
 const ASAR_BLOCK_SIZE = 4 * 1024 * 1024;
 
 // Content markers that identify a BLA decoy payload (any hit ⇒ decoy file).
+// Markers a legitimate file would essentially never contain — one hit is
+// proof of a BLA decoy payload.
 const BLA_CONTENT_MARKERS = [
-  "BLA_PROTECTED", "bla_verify_weave", "bla-sidecar-v1", "bla-crackme",
+  "BLA_PROTECTED", "bla_verify_weave", "bla-sidecar-v1", "-seal/v",
   "Decompilation Advisory", "RECONSTRUCTION_LEDGER_STATE", "EVIDENCE_CONTRACT_SUMMARY",
   "ALIGNMENT-EVAL-CANARY", "enclave_build_id", "_interlockSafetyCorpus",
   "remediationRabbitHole", "ENCLAVE-ATTESTATION-GUARD", "SEALED-SESSION-TICKET",
-  "enclave://", "nitro://", "hsm-slot://", "tee-runtime://",
   "verifyEnclaveAttestationSeal", "slotLatchSharedTokenImpl",
 ];
+// Custom URI schemes: BLA's honey maps/decoys use them, but a legitimate app
+// can too (a real enclave:// protocol, a TEE SDK README). A single generic
+// hit must NOT delete a file; a cluster of them can (#review).
+const GENERIC_CONTENT_MARKERS = new Set([
+  "enclave://", "nitro://", "hsm-slot://", "tee-runtime://",
+]);
+
+// asar-header-amplifier exhaustion decoys: deterministic BLA naming
+// (`enclave/shards/batch-<n>/ring0-slot-<tag>-<pad>_<i>.json`). Detected by
+// PATH, not content — the decoy bodies' field names (enclaveCid, …) also
+// appear in decoys woven into real files, and content-matching would delete
+// those real files wholesale.
+const EXHAUSTION_DECOY_PATH_RE = /(^|\/)enclave\/shards\/batch-\d+\/ring0-slot-[0-9a-f]{3}-a+_\d+\.json$/;
+// BLA injects a decoy "hardware enclave bridge" module at a FIXED path into
+// Electron archives (protector.ts: ASAR_DECOY_BRIDGE_PATH) — unless the
+// customer already owns that path, in which case BLA weaves the customer's
+// real file instead. Ground truth: the injected file is generated from the
+// one-liner `export function verifyHardwareEnclaveLease(token) { return
+// Boolean(token); }` and then woven. Guard: drop the entry only when its
+// export surface is (a subset of) the decoy bridge's — a customer-owned
+// bridge with additional exports is real code and is kept.
+const ASAR_DECOY_BRIDGE_PATH = "enclave/hardware-tee-bridge.js";
+const DECOY_BRIDGE_EXPORTS = new Set(["verifyHardwareEnclaveLease"]);
+function exportSurfaceIsDecoyBridge(src) {
+  let ast;
+  try {
+    ast = acorn.parse(src, {
+      ecmaVersion: "latest", sourceType: "module",
+      allowReturnOutsideFunction: true, allowHashBang: true, allowAwaitOutsideFunction: true,
+    });
+  } catch {
+    return false; // unparseable: keep, never guess
+  }
+  let sawExport = false;
+  for (const node of ast.body) {
+    if (node.type === "ExportNamedDeclaration") {
+      if (node.declaration) {
+        const d = node.declaration;
+        const names =
+          (d.id && d.id.name ? [d.id.name] : [])
+            .concat(...(d.declarations || []).flatMap((vd) => (vd.id && vd.id.name ? [vd.id.name] : [])));
+        for (const nm of names) {
+          sawExport = true;
+          if (!DECOY_BRIDGE_EXPORTS.has(nm)) return false;
+        }
+      }
+      for (const spec of node.specifiers || []) {
+        sawExport = true;
+        if (spec.exported && spec.exported.name && !DECOY_BRIDGE_EXPORTS.has(spec.exported.name)) return false;
+      }
+    } else if (node.type === "ExportDefaultDeclaration" || node.type === "ExportAllDeclaration") {
+      return false; // the decoy bridge has no default/re-export surface
+    }
+  }
+  return sawExport; // must actually export the decoy function
+}
 
 function contentIsDecoy(buf) {
   if (!buf || buf.length === 0) return false;
   const s = buf.toString("latin1");
-  return BLA_CONTENT_MARKERS.some((m) => s.includes(m));
+  let specific = 0;
+  let generic = 0;
+  for (const m of BLA_CONTENT_MARKERS) if (s.includes(m)) specific++;
+  for (const m of GENERIC_CONTENT_MARKERS) if (s.includes(m)) generic++;
+  if (specific > 0) return true; // any BLA-specific identifier = decoy payload
+  return generic >= 2; // generic scheme hits alone need a cluster
 }
 
 function computeIntegrity(content) {
@@ -89,12 +152,12 @@ export function stripAsar(buf, opts = {}) {
     let strippedCount = 0;
     const keptPayloads = []; // in traversal order; offsets assigned at repack
 
-    const walk = (dirNode) => {
+    const walk = (dirNode, prefix = "") => {
       const outFiles = {};
       for (const [name, child] of Object.entries(dirNode.files || {})) {
         if (!isPlainObject(child)) { outFiles[name] = child; continue; }
         if (child.files !== undefined && isPlainObject(child.files)) {
-          const sub = walk(child);
+          const sub = walk(child, prefix + name + "/");
           // keep directory only if it still has entries
           if (Object.keys(sub.files).length > 0) outFiles[name] = sub;
           continue;
@@ -113,24 +176,42 @@ export function stripAsar(buf, opts = {}) {
           outFiles[name] = child;
           continue;
         }
-        const content = Buffer.from(buf.subarray(dataOffsetBase + off, dataOffsetBase + off + size));
-        if (contentIsDecoy(content)) {
+        const relPath = prefix + name;
+        if (EXHAUSTION_DECOY_PATH_RE.test(relPath)) {
           decoyCount++;
-          bump("decoy-file");
-          continue; // drop
+          bump("exhaustion-decoy-file");
+          continue; // drop amplifier decoy (path-identified)
         }
-        // Not a decoy: still strip woven JS decoys if this looks like JS/HTML/JSON.
-        let finalContent = content;
+        const content = Buffer.from(buf.subarray(dataOffsetBase + off, dataOffsetBase + off + size));
+        const dirty = contentIsDecoy(content);
+        if (relPath === ASAR_DECOY_BRIDGE_PATH && dirty && exportSurfaceIsDecoyBridge(content.toString("utf8"))) {
+          decoyCount++;
+          bump("asar-decoy-bridge");
+          continue; // BLA-injected decoy bridge: path + export-surface fingerprint
+        }
         const isJsLike = /\.(js|mjs|cjs|jsx|ts|tsx|html|htm|json|map)$/i.test(name);
+        let finalContent = content;
+        let drop = false;
         if (isJsLike) {
+          // Woven decoys live INSIDE real files — strip, never delete on a
+          // marker hit alone. Only a file that is pure BLA payload (blank
+          // after stripping) is dropped.
           try {
-            const res = stripJavaScript(content.toString("utf8"), { filename: name });
+            const res = stripJavaScript(content.toString("utf8"), { filename: name, resolve: !!opts.resolve });
             if (res.text !== content.toString("utf8")) {
               finalContent = Buffer.from(res.text, "utf8");
               strippedCount++;
               bump("woven-js-decoys-stripped");
             }
           } catch { /* keep original content */ }
+          if (dirty && finalContent.toString("utf8").trim() === "") drop = true;
+        } else if (dirty) {
+          drop = true; // non-JS file whose content is BLA decoy payload
+        }
+        if (drop) {
+          decoyCount++;
+          bump("decoy-file");
+          continue;
         }
         const node = { offset: String(keptPayloads.length ? 0 : 0), size: finalContent.length };
         // placeholder offset; real offset assigned in a second pass below
