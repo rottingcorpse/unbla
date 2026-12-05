@@ -59,13 +59,11 @@ binding rejects any modification; reported honestly, not forced.
 | libpcap captures | recovered | marker + answer-flood decoy packets removed — byte-identical; pcapng copied verbatim |
 | Bun standalone | recovered | BLA leaves the binary byte-exact; decoy `.bunfs-snapshot` sidecar dropped |
 | Native ELF/PE/Mach-O | recovered* | EOF trailer + mapped `.enclave` segment/section removed, headers rebuilt; *signed binaries stay report-only (re-signing needs a key) |
-| DEX, PYC, JVM, … | residual | report-only today — but BLA's layers here are largely **additive**; see the plan below |
+| DEX, PYC, JVM, … | residual | report-only today — but BLA's layers here are largely **additive** |
 | Sealed artifacts (self-seal, sidecar entanglement) | recovered* | integrity-gate comparisons flipped so stripped artifacts run again; *enforcement disabling (parity), not enforcement restoration |
 
 Most report-only rows are additive in BLA's own source (it appends decoy
-structures and preserves the original bytes), so several are invertible. The
-full picture — what's recoverable, what genuinely isn't, and the tiered plan to
-invert the matrix — is in **[ROADMAP.md](ROADMAP.md)**.
+structures and preserves the original bytes), so several are invertible.
 
 ## MCP server
 
