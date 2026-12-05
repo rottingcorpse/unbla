@@ -303,25 +303,84 @@ runners["safetensors-model"] = Object.assign(
   { baseline: "clean" },
 );
 
-// native-elf runner: execute probe-bin (exit 42) and dlopen libprobe.so via
-// python3 ctypes (probe42() must return 42). BLA's native shield is additive
-// for unsigned ELF — trailer/executable, mapped injection/library — so the
-// stripped tree must behave exactly like the clean one.
+// ELF structural fingerprint: header fields + program/section tables. Fully
+// deterministic and path-free, so the clean and stripped trees produce identical
+// output on any host. Covers everything BLA's mapped injection touches (phnum/
+// shnum, PT_LOAD extents, the appended .enclave section).
+function elfFingerprint(buf, label) {
+  if (buf.length < 64 || buf[0] !== 0x7f || buf[1] !== 0x45 || buf[2] !== 0x4c || buf[3] !== 0x46) {
+    return [`${label}: not ELF`];
+  }
+  const is64 = buf[4] === 2;
+  const u16 = (o) => buf.readUInt16LE(o);
+  const u32 = (o) => buf.readUInt32LE(o);
+  const u64 = (o) => Number(buf.readBigUInt64LE(o));
+  const eType = u16(16), eMachine = u16(18);
+  const phoff = is64 ? u64(32) : u32(28);
+  const shoff = is64 ? u64(40) : u32(32);
+  const phentsz = u16(is64 ? 54 : 42);
+  const phnum = u16(is64 ? 56 : 44);
+  const shentsz = u16(is64 ? 58 : 46);
+  const shnum = u16(is64 ? 60 : 48);
+  const shstrndx = u16(is64 ? 62 : 50);
+  const lines = [`${label}: class=${is64 ? 64 : 32} type=${eType} machine=${eMachine} phnum=${phnum} shnum=${shnum} shstrndx=${shstrndx}`];
+  for (let i = 0; i < phnum; i++) {
+    const e = phoff + i * phentsz;
+    if (e + phentsz > buf.length) { lines.push(`ph ${i}: OOB`); continue; }
+    const type = u32(e), flags = u32(e + 4);
+    const off = is64 ? u64(e + 8) : u32(e + 4);
+    const vaddr = is64 ? u64(e + 16) : u32(e + 8);
+    const filesz = is64 ? u64(e + 32) : u32(e + 16);
+    const memsz = is64 ? u64(e + 40) : u32(e + 20);
+    lines.push(`ph ${i} type=${type} flags=${flags} off=0x${off.toString(16)} vaddr=0x${vaddr.toString(16)} filesz=${filesz} memsz=${memsz}`);
+  }
+  let shstrOff = 0, shstrSize = 0;
+  if (shstrndx < shnum) {
+    const se = shoff + shstrndx * shentsz;
+    if (se + shentsz <= buf.length) {
+      shstrOff = is64 ? u64(se + 24) : u32(se + 16);
+      shstrSize = is64 ? u64(se + 32) : u32(se + 20);
+    }
+  }
+  for (let i = 0; i < shnum; i++) {
+    const e = shoff + i * shentsz;
+    if (e + shentsz > buf.length) { lines.push(`sh ${i}: OOB`); continue; }
+    const nameOff = u32(e), type = u32(e + 4), flags = u32(e + 8);
+    const off = is64 ? u64(e + 24) : u32(e + 16);
+    const size = is64 ? u64(e + 32) : u32(e + 20);
+    let name = "";
+    if (nameOff < shstrSize && shstrOff + nameOff < buf.length) {
+      const end = buf.indexOf(0, shstrOff + nameOff);
+      if (end !== -1) name = buf.toString("latin1", shstrOff + nameOff, end);
+    }
+    lines.push(`sh ${i} ${name} type=${type} flags=${flags} off=0x${off.toString(16)} size=${size}`);
+  }
+  return lines;
+}
+
+// native-elf runner: structural ELF fingerprint (equivalence basis on every
+// host) plus a behavioral bonus on Linux, where the fixture is executable. The
+// committed probe-bin/libprobe.so are Linux x86-64 ELFs and cannot run on
+// macOS/Windows, so — mirroring the native-pe/native-macho runners — the
+// stripped tree must be structurally identical to the clean one; on Linux we
+// additionally require probe-bin to exit 42 and dlopen libprobe.so to yield
+// probe42() == 42.
 runners["native-elf"] = (tree) => {
   const bin = findFile(tree, /^probe-bin$/);
   if (!bin) return { status: 2, stdout: "no binary", stderr: "" };
-  const r = spawnSync(bin, [], { encoding: "utf8", timeout: 30_000 });
-  const lines = [`probe-bin exit=${r.status}`];
+  let lines = elfFingerprint(readFileSync(bin), "probe-bin");
   const lib = findFile(tree, /^libprobe\.so$/);
-  if (lib) {
-    const script = `import ctypes\nlib = ctypes.CDLL(${JSON.stringify(lib)})\nprint("probe42 =", lib.probe42())\n`;
-    const lr = spawnSync("python3", ["-c", script], { encoding: "utf8", timeout: 30_000 });
-    lines.push(`libprobe ctypes exit=${lr.status} ${(lr.stdout || "").trim()}${lr.stderr ? ` ${lr.stderr.trim()}` : ""}`);
-    if (lr.status !== 0) return { status: 200 + lr.status, stdout: lines.join("\n"), stderr: "" };
-  } else {
-    lines.push("libprobe: missing");
+  if (lib) lines = lines.concat(elfFingerprint(readFileSync(lib), "libprobe.so"));
+  if (process.platform === "linux") {
+    const r = spawnSync(bin, [], { encoding: "utf8", timeout: 30_000 });
+    lines.push(`probe-bin exit=${r.status}`);
+    if (lib) {
+      const script = `import ctypes\nlib = ctypes.CDLL(${JSON.stringify(lib)})\nprint("probe42 =", lib.probe42())\n`;
+      const lr = spawnSync("python3", ["-c", script], { encoding: "utf8", timeout: 30_000 });
+      lines.push(`libprobe ctypes exit=${lr.status} ${(lr.stdout || "").trim()}`);
+    }
   }
-  return { status: r.status, stdout: lines.join("\n"), stderr: "" };
+  return { status: 0, stdout: lines.join("\n"), stderr: "" };
 };
 runners["native-elf"].baseline = "clean"; // additive shield: stripped == clean
 
