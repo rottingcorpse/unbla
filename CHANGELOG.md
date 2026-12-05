@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-06
+
+### Fixed
+
+- **BLA manifest sidecars escaped stripping and detection.** BLA names the
+  manifest `<artifact>.bla-manifest.json` (e.g. `app.js.bla-manifest.json`),
+  but the sidecar-drop and detect path regexes were anchored to a bare
+  dotfile, so every real manifest survived `strip` into the RE tree —
+  leaking the artifact SHA-256 and ed25519 public key — and scored 0 in
+  `detect`. Both regexes now match the suffix form (bare dotfiles still
+  match). Investigation note: ed25519 manifest *verification* is
+  supply-chain tooling (`bla verify-manifest` / the BLA MCP server), never
+  emitted into artifacts — there is no runtime verify gate to disable. This
+  closes the ROADMAP's "manifest ed25519 verify call-path" item by fixing
+  the real defect its investigation uncovered. Covered by strip/detect
+  regression tests plus a hardrail pinning the real naming.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

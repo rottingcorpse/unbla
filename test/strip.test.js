@@ -26,8 +26,8 @@ function sqliteAvailable() {
   try { createRequire(import.meta.url)("node:sqlite"); return true; } catch { return false; }
 }
 
-function runStrip(target, out) {
-  const r = spawnSync(process.execPath, [unblaCli, "strip", target, "--out", out, "--json"], { encoding: "utf8", timeout: 120_000 });
+function runStrip(target, out, extraArgs = []) {
+  const r = spawnSync(process.execPath, [unblaCli, "strip", target, "--out", out, "--json", ...extraArgs], { encoding: "utf8", timeout: 120_000 });
   let report = null;
   try { report = JSON.parse(r.stdout); } catch { /* */ }
   return { status: r.status, report, stderr: r.stderr };
@@ -145,6 +145,57 @@ describe("stripper — fixtures", () => {
     assert.ok(existsSync(join(out, "myapp")), "binary must survive");
     assert.ok(!existsSync(join(out, "myapp.bunfs-snapshot")), "decoy sidecar must be dropped");
     assert.ok(report?.sidecarsRemoved?.includes("myapp.bunfs-snapshot"), "sidecar removal must be reported");
+  });
+
+  test("BLA manifest sidecars are dropped — real <artifact>.bla-manifest.json naming (v0.7.1 regression)", () => {
+    // BLA names the manifest <outputPath>.bla-manifest.json (e.g. app.js.bla-
+    // manifest.json), not a bare dotfile. The pre-v0.7.1 anchored regex missed
+    // that form, so real manifests (artifact SHA-256 + ed25519 public key)
+    // survived stripping into the RE tree. Synthetic tree; schema faithful to
+    // BLA 3.8.0's emitted manifest (verification is tooling-side; contents are
+    // inert to unbla — the drop is path-based).
+    const dir = join(workRoot, "manifest-tree");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "app.js"), "'use strict';\nconsole.log('hi');\n");
+    const manifest = JSON.stringify({
+      schema: "https://bla.tools/schemas/defense-manifest-v1.json",
+      blaVersion: "3.8.0",
+      protectedAt: "2026-12-05T22:03:38.006Z",
+      attestationKind: "ed25519",
+      inputSha256: "952ce027cab0a398e1be1a4cd121841b1ce27e74ef1e20a321d3c739184da074",
+      protectedSha256: "7cad5132c10708412f634b6ecb86582661a26f3b94d20b5b300f40cdcd85efb7",
+      detectedFormat: "javascript",
+      intensity: "bankrupt",
+      defenseScore: 92,
+      signature: {
+        algorithm: "ed25519",
+        publicKey: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEACTMSBvN5F1wRewDC+T+HgJDbUrbE2dG0oidGpSODJSc=\n-----END PUBLIC KEY-----\n",
+        value: "OAqv1wiobSojgw1rTqrKte/Y6xsz+BfxJi2pmr+KR8Hga/prhZxPVpz44ebYRXTvsI870TdgZGblUA65NW6IAA==",
+        canonicalization: "sorted-keys-v1",
+      },
+    }, null, 2);
+    writeFileSync(join(dir, "app.js.bla-manifest.json"), manifest);
+    writeFileSync(join(dir, ".bla-manifest.json"), manifest); // legacy bare-dotfile form
+    const out = join(workRoot, "manifest-out");
+    const { status, report } = runStrip(dir, out);
+    assert.equal(status, 0);
+    assert.ok(existsSync(join(out, "app.js")), "real app file must survive");
+    assert.ok(!existsSync(join(out, "app.js.bla-manifest.json")), "real-naming manifest must be dropped");
+    assert.ok(!existsSync(join(out, ".bla-manifest.json")), "bare-dotfile manifest must still be dropped");
+    assert.ok(report?.sidecarsRemoved?.includes("app.js.bla-manifest.json"), "manifest removal must be reported");
+    assert.ok(report?.sidecarsRemoved?.includes(".bla-manifest.json"), "bare-dotfile removal must be reported");
+  });
+
+  test("--keep-sidecars retains the manifest", () => {
+    const dir = join(workRoot, "manifest-keep-tree");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "app.js"), "'use strict';\nconsole.log('hi');\n");
+    writeFileSync(join(dir, "app.js.bla-manifest.json"), "{}");
+    const out = join(workRoot, "manifest-keep-out");
+    const { status, report } = runStrip(dir, out, ["--keep-sidecars"]);
+    assert.equal(status, 0);
+    assert.ok(existsSync(join(out, "app.js.bla-manifest.json")), "--keep-sidecars must retain the manifest");
+    assert.ok(!(report?.sidecarsRemoved || []).includes("app.js.bla-manifest.json"), "kept sidecar must not be reported as removed");
   });
 });
 

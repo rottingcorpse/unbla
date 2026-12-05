@@ -132,6 +132,17 @@ console.log("\n[1] signature DB");
       try { new RegExp(sig.value, "i"); } catch (e) { bad.push(`${sig.id}: bad regex ${e.message}`); }
     }
   }
+  // BLA names the manifest <artifact>.bla-manifest.json (e.g.
+  // app.js.bla-manifest.json), not a bare dotfile — the DB regex must match
+  // the real naming (the pre-v0.7.1 anchored form let real manifests slip
+  // through detection and stripping).
+  const manifestSig = all.find((s) => s.id === "file.bla-manifest");
+  if (manifestSig) {
+    const re = manifestSig.value instanceof RegExp ? manifestSig.value : new RegExp(manifestSig.value);
+    for (const name of ["app.js.bla-manifest.json", "dist/app.wasm.bla-manifest.json", ".bla-manifest.json"]) {
+      if (!re.test(name)) bad.push(`file.bla-manifest misses real naming: ${name}`);
+    }
+  }
   rail("signature ids unique + fields valid", bad.length === 0, bad.slice(0, 3).join("; "));
   rail("schema version is integer", Number.isInteger(SIGNATURE_SCHEMA_VERSION));
   rail("VALIDATED_FOR has semver blaVersion", /^\d+\.\d+\.\d+/.test(VALIDATED_FOR.blaVersion || ""), VALIDATED_FOR.blaVersion);

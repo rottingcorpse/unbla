@@ -34,7 +34,7 @@ export const VALIDATED_FOR = {
 export const FILE_MARKERS = [
   { id: "dir.bla-hardened", weight: 6, kind: "path", value: /(^|\/)\.bla-hardened(\/|$)/, cat: "sidecar", note: "BLA harden output mirror directory" },
   { id: "file.bla-harden-summary", weight: 6, kind: "path", value: /bla-harden-summary\.json$/, cat: "sidecar", note: "BLA harden run summary" },
-  { id: "file.bla-manifest", weight: 5, kind: "path", value: /(^|\/)\.bla-manifest\.json$/, cat: "manifest", note: "BLA artifact manifest" },
+  { id: "file.bla-manifest", weight: 5, kind: "path", value: /\.bla-manifest\.json$/, cat: "manifest", note: "BLA artifact manifest (<artifact>.bla-manifest.json, ed25519-signed when opt-in)" },
   { id: "file.bla-sidecar", weight: 6, kind: "path", value: /\.bla-sidecar|bla-sidecar-v1/, cat: "sidecar", note: "BLA verify sidecar" },
   { id: "file.bunfs-snapshot", weight: 6, kind: "path", value: /\.bunfs-snapshot$/, cat: "sidecar", note: "BLA Bun standalone decoy-graph sidecar (real binary left byte-exact)" },
   { id: "file.seal-json", weight: 3, kind: "path", value: /(^|\/)seal\.json$/i, cat: "seal", note: "possible BLA seal commitment (content-verified)" },

@@ -91,4 +91,28 @@ describe("detector — synthetic signatures", () => {
       fsMod.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("BLA manifest (<artifact>.bla-manifest.json) is detected", () => {
+    // Regression: the pre-v0.7.1 anchored path regex only matched a bare
+    // dotfile, so BLA's real manifest naming scored 0 and was invisible.
+    const dir = fsMod.mkdtempSync(join(tmpdir(), "unbla-manifest-"));
+    const manifest = {
+      schema: "https://bla.tools/schemas/defense-manifest-v1.json",
+      blaVersion: "3.8.0",
+      attestationKind: "ed25519",
+      detectedFormat: "javascript",
+      signature: { algorithm: "ed25519", canonicalization: "sorted-keys-v1" },
+    };
+    fsMod.writeFileSync(join(dir, "app.js.bla-manifest.json"), JSON.stringify(manifest, null, 2));
+    try {
+      const { status, report } = runDetect(dir);
+      assert.equal(status, 2, `expected exit 2 (detected), got ${status}`);
+      const hit = (report?.results || []).find((f) => f.rel === "app.js.bla-manifest.json");
+      assert.ok(hit, "manifest file must be scanned");
+      assert.ok((hit.matches || []).some((m) => m.id === "file.bla-manifest"), "file.bla-manifest signature must fire");
+      assert.match(hit.verdict, /^(confirmed|likely)$/, "manifest must be flagged, not clean");
+    } finally {
+      fsMod.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

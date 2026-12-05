@@ -32,7 +32,10 @@ import { FILE_MARKERS } from "./signatures.js";
 const SIDECAR_PATH_RE = [
   /(^|\/)\.bla-hardened(\/|$)/,
   /bla-harden-summary\.json$/,
-  /(^|\/)\.bla-manifest\.json$/,
+  // BLA names the manifest <artifact>.bla-manifest.json (e.g. app.js.bla-manifest.json),
+  // NOT a bare dotfile — match the suffix, not a path-boundary dotfile. (The old
+  // anchored form missed every real manifest, which then survived into the RE tree.)
+  /\.bla-manifest\.json$/,
   /\.bla-sidecar|bla-sidecar-v1/,
   // Bun standalone decoy-graph sidecar (BLA leaves the real binary byte-exact
   // for code-signed / EOF-relative carriers and plants this honeypot beside it).
