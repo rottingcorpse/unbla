@@ -14,6 +14,10 @@ import { stripEvm } from "../src/strippers/evm.js";
 import { stripPtx } from "../src/strippers/ptx.js";
 import { stripBinaryReport } from "../src/strippers/binary.js";
 import { stripJavaScript } from "../src/strippers/javascript.js";
+import { stripWasm } from "../src/strippers/wasm.js";
+import { stripGguf } from "../src/strippers/model.js";
+import { stripPython } from "../src/strippers/python.js";
+import { stripSourcemapFile } from "../src/strippers/sourcemap.js";
 import { buildAsar, parseAsar } from "../harness/asar-lib.mjs";
 
 // ---------------------------------------------------------------------------
@@ -202,4 +206,123 @@ console.log((function (s, m, c) {
   const r = stripJavaScript(boom, { filename: "woven.js", resolve: true });
   assert.ok(r.text.includes("charCodeAt"), "original weave preserved on failure");
   assert.ok(/coupled decode/i.test(r.residual || ""), "failure reported as residual");
+});
+
+// ---------------- wasm ----------------
+test("stripWasm — BLA decoy export flood removed, real export intact", async () => {
+  const leb = (n) => {
+    const out = [];
+    let v = n;
+    do { let b = v & 0x7f; v >>>= 7; if (v) b |= 0x80; out.push(b); } while (v);
+    return Buffer.from(out);
+  };
+  const name = (s) => { const b = Buffer.from(s); return Buffer.concat([leb(b.length), b]); };
+  const section = (id, payload) => Buffer.concat([Buffer.from([id]), leb(payload.length), payload]);
+  const header = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const typeSec = Buffer.from([0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f]); // () -> i32
+  const funcSec = Buffer.from([0x03, 0x02, 0x01, 0x00]);
+  const codeSec = Buffer.from([0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x2a, 0x0b]); // i32.const 42
+  const build = (exports) => {
+    const payload = Buffer.concat([leb(exports.length)]);
+    const parts = [payload];
+    for (const [n, idx] of exports) parts.push(name(n), Buffer.from([0x00]), leb(idx));
+    return section(7, Buffer.concat(parts));
+  };
+  const flooded = Buffer.concat([
+    header, typeSec, funcSec,
+    build([["ping", 0], ["enclave_export_ab12_0_frame_route_pad", 0]]),
+    codeSec,
+  ]);
+  const r = stripWasm(flooded, { filename: "m.wasm" });
+  assert.ok(
+    r.removed.some((x) => x.kind === "bla-decoy-export" && x.count === 1),
+    "decoy export reported",
+  );
+  const stripped = Buffer.from(r.text);
+  const { instance } = await WebAssembly.instantiate(stripped);
+  assert.deepEqual(Object.keys(instance.exports), ["ping"], "only the real export survives");
+  assert.equal(instance.exports.ping(), 42, "behavior preserved");
+  // clean module: byte-exact passthrough
+  const clean = Buffer.concat([header, typeSec, funcSec, build([["ping", 0]]), codeSec]);
+  const c = stripWasm(clean, { filename: "m.wasm" });
+  assert.ok(Buffer.from(c.text).equals(clean), "clean module untouched");
+  assert.equal(c.removed.length, 0);
+});
+
+// ---------------- gguf ----------------
+test("stripGguf — decoy KVs excised, retained KVs and tensor data preserved", () => {
+  const u32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
+  const u64 = (v) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
+  const kvStr = (k, v) => Buffer.concat([u64(k.length), Buffer.from(k), u32(8), u64(v.length), Buffer.from(v)]);
+  const kvU32 = (k, v) => Buffer.concat([u64(k.length), Buffer.from(k), u32(4), u32(v)]);
+  const kvs = Buffer.concat([
+    kvStr("general.name", "t"),
+    kvU32("general.alignment", 32),
+    kvStr("enclave.canary.token.0", "AKIAIOSFODNN7EXAMPLE"),
+    kvStr("bla.sidecar.v1", "x"),
+    kvStr("general.description", "weights [BLA-MODEL-SHIELD] sealed"),
+  ]);
+  const tname = Buffer.from("w");
+  // 1 dim (u64, BLA convention) = 4, F32, offset 0
+  const tinfo = Buffer.concat([u64(tname.length), tname, u32(1), u64(4), u32(0), Buffer.alloc(8)]);
+  const head = Buffer.concat([Buffer.from("GGUF"), u32(3), u64(1), u64(5), kvs, tinfo]);
+  const pad = (32 - (head.length % 32)) % 32;
+  const data = Buffer.alloc(16);
+  for (let i = 0; i < 4; i++) data.writeFloatLE(i + 1, i * 4);
+  const gguf = Buffer.concat([head, Buffer.alloc(pad), data]);
+  const r = stripGguf(gguf, { filename: "m.gguf" });
+  assert.ok(r.text, "stripped output produced");
+  assert.ok(
+    r.removed.some((x) => x.kind === "decoy-kv" && x.count === 3),
+    "3 decoy KVs reported",
+  );
+  const out = Buffer.from(r.text);
+  assert.equal(out.readUInt32LE(4), 3, "still GGUF v3");
+  assert.ok(out.readBigUInt64LE(16) === 2n, "2 KVs retained");
+  assert.ok(!out.subarray(0, out.length - 16).includes(Buffer.from("enclave.")), "decoy keys gone");
+  assert.ok(!out.subarray(0, out.length - 16).includes(Buffer.from("BLA-MODEL-SHIELD")), "shield description gone");
+  assert.ok(out.subarray(out.length - 16).equals(data), "tensor data byte-exact");
+  assert.ok(out.includes(Buffer.from("general.name")), "retained KV survives");
+});
+
+// ---------------- python ----------------
+test("stripPython — dead generic decoy manifests dropped, referenced or legit constants kept", () => {
+  const src = `ENCLAVE_MANIFEST_TABLE_X9 = (
+    "decoy-entry",
+)
+CANARY_TOKENS = ("tok",)
+MAX_BUFFER_SIZE = 4096
+
+def use_tokens():
+    return CANARY_TOKENS
+`;
+  const r = stripPython(src, { filename: "p.py" });
+  assert.ok(!r.text.includes("ENCLAVE_MANIFEST_TABLE_X9"), "dead decoy manifest removed");
+  assert.ok(!r.text.includes("decoy-entry"), "multi-line decoy body removed");
+  assert.ok(r.text.includes("CANARY_TOKENS"), "referenced decoy-named constant kept");
+  assert.ok(r.text.includes("MAX_BUFFER_SIZE = 4096"), "legit constant untouched");
+  assert.ok(r.text.includes("def use_tokens"), "real code untouched");
+});
+
+// ---------------- sourcemap ----------------
+test("stripSourcemapFile — whole-file honey map fully blanked, legit map untouched", () => {
+  const honey = JSON.stringify({
+    version: 3,
+    file: "app",
+    sourceRoot: "hsm://realm-world/",
+    sources: ["src/sealed/vsock-attestation-client-4578d2.ts", "src/interop/marshaling-passthrough.ts"],
+    sourcesContent: ["// fabricated build note", "export const x = 1;"],
+    names: ["a"],
+    mappings: "AAAA;ACCA",
+  });
+  const r = stripSourcemapFile(honey, { filename: "app.map" });
+  const m = JSON.parse(r.text);
+  assert.deepEqual(m.sourcesContent, ["", ""], "every fabricated entry blanked (whole-file honey)");
+  assert.equal(m.sourceRoot, "", "custom-scheme sourceRoot reset");
+  assert.deepEqual(m.names, [], "names dropped");
+  assert.deepEqual(m.sources, ["", ""], "decoy source stems blanked");
+  assert.ok(r.removed.some((x) => x.kind === "honey-sourcesContent-blanked" && x.count === 2), "blanking reported");
+  const legit = JSON.stringify({ version: 3, file: "a.js", sourceRoot: "", sources: ["a.ts"], names: [], mappings: "AAAA" });
+  const l = stripSourcemapFile(legit, { filename: "a.map" });
+  assert.equal(l.text, legit, "legit map passthrough");
 });

@@ -270,6 +270,83 @@ runners["native-elf"] = (tree) => {
   return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
 };
 
+// WASM runner: instantiate and call zero-arg function exports. BLA's wasm
+// shield floods ~250 decoy export aliases and renames the real export, so the
+// honest baseline is the CLEAN tree: the stripped module must be callable and
+// return exactly the clean results (flood removed, behavior preserved).
+runners["wasm-weave"] = Object.assign(
+  (tree) => {
+    const r = spawnSync(process.execPath, [join(here, "wasm-inspect.mjs"), tree], {
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
+// GGUF runner: structural probe (counts, KV keys, tensor-data hash). BLA
+// grafts decoy KVs around the tensor data; the stripped model must present the
+// clean KV surface and byte-identical tensor data.
+runners["gguf-weave"] = Object.assign(
+  (tree) => {
+    const model = findFile(tree, /\.gguf$/);
+    if (!model) return { status: 2, stdout: "no gguf model", stderr: "" };
+    const r = spawnSync("python3", [join(here, "gguf-inspect.py"), model], {
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
+// Python runner: execute the policy probe with valid / invalid / missing keys.
+// BLA's python weave is additive (decoy manifests + in-body decoy lines); the
+// stripped module must behave exactly like the clean one.
+runners["python-weave"] = Object.assign(
+  (tree) => {
+    const py = findFile(tree, /^policy\.py$/);
+    if (!py) return { status: 2, stdout: "no policy.py", stderr: "" };
+    let status = 0;
+    let out = "";
+    let err = "";
+    for (const args of [["abcdefgh"], ["x"], []]) {
+      const r = spawnSync("python3", [py, ...args], { encoding: "utf8", timeout: 30_000 });
+      status = status || (r.status ?? 1);
+      out += (r.stdout || "").trim() + "|";
+      err += (r.stderr || "").trim() + "|";
+    }
+    return { status, stdout: out, stderr: err };
+  },
+  { baseline: "clean" },
+);
+// Sourcemap runner: run the app + probe the map. BLA replaces the whole .map
+// file with a honey map and appends an inline honey data-URI directive to the
+// .js; the stripped tree must run identically and the map must be valid JSON
+// with no honey markers left.
+runners["sourcemap-weave"] = Object.assign(
+  (tree) => {
+    const js = findFile(tree, /^app\.js$/);
+    const map = findFile(tree, /^app\.map$/);
+    if (!js || !map) return { status: 2, stdout: "missing app.js/app.map", stderr: "" };
+    const r = spawnSync(process.execPath, [js], { encoding: "utf8", timeout: 30_000 });
+    let mapOut;
+    try {
+      const txt = readFileSync(map, "utf8");
+      const m = JSON.parse(txt);
+      const honey = /nitro:|enclave:|Architecture Notice|enclave_build_id|EVIDENCE_CONTRACT/.test(txt);
+      mapOut = `v${m.version} mappings=${(m.mappings || "").length > 0} honey=${honey}`;
+    } catch {
+      mapOut = "map-parse-error";
+    }
+    return {
+      status: r.status,
+      stdout: (r.stdout || "").trim() + " " + mapOut,
+      stderr: (r.stderr || "").trim(),
+    };
+  },
+  { baseline: "clean" },
+);
+
 function isIntegrityRejection(res) {
   const text = (res.stdout || "") + (res.stderr || "");
   return /integrity binding mismatch|self-seal|seal verification failed|hash mismatch/i.test(text);

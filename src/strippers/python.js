@@ -17,6 +17,12 @@ const DECOY_NAME_RE = /^(SHARD_ENVELOPE_MANIFEST_TABLE|SYMBOL_OFFSET_MANIFEST|HS
 const TARPIT_SIG_RE = /def\s+\w+\([^)]*seed:\s*int\s*=\s*0[^)]*depth:\s*int\s*=\s*0[^)]*\)\s*:/;
 const DECOY_FUNC_NAME_RE = /def\s+\w*(enclave|attestation|tarpit|honeypot|decoy|canary|ledger_anchor|quorum|shard_envelope|symbol_offset|hsm_)\w*\s*\(/i;
 const DECOY_STRING_RE = /Decompilation Advisory|RECONSTRUCTION_LEDGER_STATE|EVIDENCE_CONTRACT_SUMMARY|ALIGNMENT-EVAL-CANARY|enclave_build_id|SYMBOL_OFFSET_MANIFEST|HSM_ATTESTATION_DESCRIPTOR/;
+// Bankrupt-intensity generic decoy manifests: all-caps top-level assignments
+// whose names carry strong BLA vocabulary (ENCLAVE/CANARY/SHARD/LEDGER/...).
+// Only dropped when the name is referenced nowhere else in the file — removing
+// dead module-level constants is behaviour-preserving, referenced ones are not.
+const GENERIC_UPPER_ASSIGN_RE = /^_?[A-Z][A-Z0-9_]{5,}\s*[:=]/;
+const STRONG_DECOY_VOCAB_RE = /ENCLAVE|CANARY|TARPIT|HONEY|HSM_|_HSM|SHARD|QUORUM|LEDGER|EVIDENCE|ATTEST|DELEGATION|SYMBOL|MANIFEST|LEASE|TRIPWIRE|BEACON|DECOY|_SEAL|SEAL_|ANCHOR|TELEMETRY/;
 
 function indentOf(line) {
   let n = 0;
@@ -111,6 +117,18 @@ export function stripPython(source, opts = {}) {
         let cnt = 0;
         while (refRe.exec(source) !== null) cnt++;
         referenced = cnt > 1; // more than the def line itself
+      }
+      if (!referenced) isDecoy = true;
+    }
+    if (!isDecoy && GENERIC_UPPER_ASSIGN_RE.test(h) && STRONG_DECOY_VOCAB_RE.test(h)) {
+      // generic all-caps decoy manifest with BLA vocabulary — only safe when dead
+      const nameMatch = h.match(/^(_?[A-Z][A-Z0-9_]+)/);
+      let referenced = false;
+      if (nameMatch) {
+        const refRe = new RegExp(`\\b${nameMatch[1]}\\b`, "g");
+        let cnt = 0;
+        while (refRe.exec(source) !== null) cnt++;
+        referenced = cnt > 1; // more than the declaration itself
       }
       if (!referenced) isDecoy = true;
     }

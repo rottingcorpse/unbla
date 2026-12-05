@@ -71,10 +71,20 @@ export function stripSourcemapFile(source, opts = {}) {
     return { text: source, removed: [], confidence: "high", residual: null, note: "not a BLA honey map" };
   }
   // Neutralize: blank decoy content, reset root, blank decoy stems, drop names.
+  // When the map is honey by sourceRoot, BLA replaced the WHOLE .map file —
+  // every sourcesContent entry is fabricated decoy text, so all of it is
+  // blanked. When honey was detected via decoy content only, the remaining
+  // entries could be legitimate, so only matching ones are blanked.
+  const wholeFileHoney =
+    typeof map.sourceRoot === "string" && CUSTOM_SCHEME_ROOT_RE.test(map.sourceRoot.trim());
   if (Array.isArray(map.sourcesContent)) {
-    map.sourcesContent = map.sourcesContent.map((c) =>
-      typeof c === "string" && DECOY_CONTENT_RE.test(c) ? "" : c);
-    bump("honey-sourcesContent-blanked");
+    let blanked = 0;
+    map.sourcesContent = map.sourcesContent.map((c) => {
+      if (typeof c !== "string") return c;
+      if (wholeFileHoney || DECOY_CONTENT_RE.test(c)) { blanked++; return ""; }
+      return c;
+    });
+    if (blanked) bump("honey-sourcesContent-blanked", blanked);
   }
   if (typeof map.sourceRoot === "string" && CUSTOM_SCHEME_ROOT_RE.test(map.sourceRoot.trim())) {
     map.sourceRoot = "";

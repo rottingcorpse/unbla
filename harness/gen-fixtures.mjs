@@ -412,5 +412,134 @@ for (const v of ["v6", "v7", "v9"]) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 13. wasm-weave — minimal WASM module at project root. BLA's wasm shield
+//     renames the export, floods ~250 decoy export aliases (bankrupt pads each
+//     name to ~12 KB) and grafts BLA custom sections.
+// ---------------------------------------------------------------------------
+{
+  const name = "wasm-weave";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  // (module (func (export "ping") (result i32) (i32.const 42)))
+  const wasm = Buffer.from([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, // magic + version
+    0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f, // type: () -> i32
+    0x03, 0x02, 0x01, 0x00, // func[0]: type 0
+    0x07, 0x08, 0x01, 0x04, 0x70, 0x69, 0x6e, 0x67, 0x00, 0x00, // export "ping" func 0
+    0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x2a, 0x0b, // code: i32.const 42; end
+  ]);
+  writeFileSync(join(clean, "core.wasm"), wasm);
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "core.wasm"), wasm);
+  harden(work, "unbla-wasm-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
+// ---------------------------------------------------------------------------
+// 14. gguf-weave — minimal valid GGUF v3 (one F32 tensor) at project root.
+//     BLA's model shield grafts decoy KVs (enclave.*/bla.*, BLA-MODEL-SHIELD
+//     description) and rewrites the header around the tensor data.
+// ---------------------------------------------------------------------------
+{
+  const name = "gguf-weave";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const u32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
+  const u64 = (v) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
+  const i64 = (v) => { const b = Buffer.alloc(8); b.writeBigInt64LE(BigInt(v)); return b; };
+  const kvStr = (k, v) => Buffer.concat([u64(k.length), Buffer.from(k), u32(8), u64(v.length), Buffer.from(v)]);
+  const kvU32 = (k, v) => Buffer.concat([u64(k.length), Buffer.from(k), u32(4), u32(v)]);
+  const kvs = Buffer.concat([
+    kvStr("general.name", "unbla-fixture"),
+    kvStr("general.architecture", "llama"),
+    kvU32("general.alignment", 32),
+  ]);
+  const tname = Buffer.from("token_embd");
+  // tensor info: name, nDims(u32)=2, dims(u64 each, BLA's gguf-layout
+  // convention) = [2,2], type(u32)=0 (F32), offset(i64)=0
+  const tinfo = Buffer.concat([u64(tname.length), tname, u32(2), u64(2), u64(2), u32(0), i64(0)]);
+  const head = Buffer.concat([Buffer.from("GGUF"), u32(3), u64(1), u64(3), kvs, tinfo]);
+  const pad = (32 - (head.length % 32)) % 32;
+  const data = Buffer.alloc(16);
+  data.writeFloatLE(1.0, 0); data.writeFloatLE(2.0, 4);
+  data.writeFloatLE(3.0, 8); data.writeFloatLE(4.0, 12);
+  const gguf = Buffer.concat([head, Buffer.alloc(pad), data]);
+  writeFileSync(join(clean, "model.gguf"), gguf);
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "model.gguf"), gguf);
+  harden(work, "unbla-gguf-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
+// ---------------------------------------------------------------------------
+// 15. python-weave — runnable license-policy probe at project root. BLA weaves
+//     decoy manifests + in-body decoy lines into .py sources.
+// ---------------------------------------------------------------------------
+{
+  const name = "python-weave";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const py = `#!/usr/bin/env python3
+"""unbla fixture — license policy probe."""
+import sys
+
+
+def policy_ok(key):
+    if not key or not key.isprintable():
+        return False
+    return len(key) == 8
+
+
+def main():
+    if len(sys.argv) != 2:
+        print("usage: policy.py <key>")
+        return 2
+    print("ok" if policy_ok(sys.argv[1]) else "denied")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+`;
+  writeFileSync(join(clean, "policy.py"), py);
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "policy.py"), py);
+  harden(work, "unbla-py-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
+// ---------------------------------------------------------------------------
+// 16. sourcemap-weave — app.js with a real app.map. BLA replaces the whole
+//     .map file with a honey source map and appends an inline honey data-URI
+//     directive to the .js.
+// ---------------------------------------------------------------------------
+{
+  const name = "sourcemap-weave";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  writeFileSync(join(clean, "app.js"), `'use strict';
+function greet(name) {
+  return "hello " + name;
+}
+console.log(greet("unbla"));
+`);
+  writeFileSync(join(clean, "app.map"), JSON.stringify({
+    version: 3, file: "app.js", sourceRoot: "", sources: ["app.ts"], names: [], mappings: "AAAA;ACCA",
+  }) + "\n");
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  cpSync(clean, work, { recursive: true });
+  harden(work, "unbla-map-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
 rmSync(stateRoot, { recursive: true, force: true });
 console.log("\nFixture generation complete.");

@@ -25,7 +25,31 @@ const BLA_PAYLOAD_MARKERS = [
   "canaryTokens", "enclave-delegation", "enclave_build_id", "ENCLAVE-ATTESTATION",
   "verifyEnclaveAttestationSeal_", "assertAbiCompatibilityShim_", "cognitiveArmor",
   "ambiguousTransportEndpoints", "conflictingQueryEndpoints",
+  "tee_hardware_enclave_transport_stub",
 ];
+
+// BLA's export-flood decoys (planWasmExportNameDecoys, wasm.ts): names of the
+// shape `enclave_export_<4-hex-tag>_<i>_<vocab-padded-name>`, aliasing a real
+// function index. At bankrupt intensity each name is padded to ~12 KB, so the
+// flood alone can add megabytes to the export section. Real application exports
+// never carry this prefix, so dropping these is additive and behaviour-preserving.
+const BLA_DECOY_EXPORT_RE = /^enclave_export_[0-9a-f]{4}_\d+_/;
+// BLA's bankruptcy rename format (renameWasmExports, wasm.ts): real exports
+// renamed to `ops_<4-hex-tag>_<snake_identifier>`. The rename is transformative
+// (original names live only in BLA's rename map), so we report, never rewrite.
+const BLA_RENAME_RE = /^ops_[0-9a-f]{4}_/;
+
+function encodeLeb128(value) {
+  let v = BigInt(value);
+  const bytes = [];
+  do {
+    let b = Number(v & 0x7fn);
+    v >>= 7n;
+    if (v > 0n) b |= 0x80;
+    bytes.push(b);
+  } while (v > 0n);
+  return Buffer.from(bytes);
+}
 
 function decodeLeb128(buf, offset) {
   let result = 0n, shift = 0n, pos = offset;
@@ -40,6 +64,56 @@ function decodeLeb128(buf, offset) {
 
 function decodeUtf8(buf, offset, length) {
   return buf.subarray(offset, offset + length).toString("utf8");
+}
+
+/**
+ * Scan/rewrite an export section (id 7): BLA decoy export entries are removed,
+ * remaining entries whose names match BLA's rename format are counted so the
+ * caller can report them as residual. Returns { buffer, dropped, suspects }
+ * where buffer is null when no decoy entries were dropped (caller keeps the
+ * section byte-exact).
+ */
+function rewriteExportSection(buf, sectionStart, sectionEnd) {
+  const payloadStart = sectionStart + 1; // section id byte
+  let pos = payloadStart;
+  // section size LEB
+  let sizeRes = decodeLeb128(buf, pos);
+  pos = sizeRes.next;
+  let countRes = decodeLeb128(buf, pos);
+  let count = Number(countRes.value);
+  pos = countRes.next;
+  const kept = [];
+  let dropped = 0;
+  let suspects = 0;
+  for (let n = 0; n < count && pos < sectionEnd; n++) {
+    const nameRes = decodeLeb128(buf, pos);
+    const nameLen = Number(nameRes.value);
+    const nameStart = nameRes.next;
+    const name = decodeUtf8(buf, nameStart, nameLen);
+    pos = nameStart + nameLen;
+    // kind byte + function index LEB
+    const kind = buf[pos];
+    pos++;
+    const idxRes = decodeLeb128(buf, pos);
+    pos = idxRes.next;
+    if (BLA_DECOY_EXPORT_RE.test(name)) {
+      dropped++;
+      continue;
+    }
+    if (BLA_RENAME_RE.test(name)) suspects++;
+    kept.push({ name, kind, index: idxRes.value });
+  }
+  if (dropped === 0) return { buffer: null, dropped: 0, suspects };
+  const parts = [encodeLeb128(count - dropped)];
+  for (const e of kept) {
+    const nameBuf = Buffer.from(e.name, "utf8");
+    parts.push(encodeLeb128(nameBuf.length), nameBuf, Buffer.from([e.kind]), encodeLeb128(e.index));
+  }
+  const payload = Buffer.concat(parts);
+  const header = Buffer.alloc(1 + encodeLeb128(payload.length).length);
+  header[0] = 7;
+  encodeLeb128(payload.length).copy(header, 1);
+  return { buffer: Buffer.concat([header, payload]), dropped, suspects };
 }
 
 /**
@@ -62,6 +136,7 @@ export function stripWasm(buf, opts = {}) {
   let offset = 8;
   let keptCustom = 0, droppedCustom = 0;
   let sealedResidual = false;
+  let renameSuspects = 0;
 
   while (offset < buf.length) {
     const sectionId = buf[offset];
@@ -103,6 +178,16 @@ export function stripWasm(buf, opts = {}) {
         keptCustom++;
         out.push(buf.subarray(sectionStart, sectionEnd));
       }
+    } else if (sectionId === 7) {
+      // export section: drop BLA decoy export entries (flood), keep the rest
+      const rw = rewriteExportSection(buf, sectionStart, sectionEnd);
+      renameSuspects += rw.suspects;
+      if (rw.buffer) {
+        out.push(rw.buffer);
+        bump("bla-decoy-export", rw.dropped);
+      } else {
+        out.push(buf.subarray(sectionStart, sectionEnd));
+      }
     } else {
       // non-custom section: keep byte-exact
       out.push(buf.subarray(sectionStart, sectionEnd));
@@ -114,15 +199,21 @@ export function stripWasm(buf, opts = {}) {
   }
 
   const result = Buffer.concat(out.map((b) => Buffer.from(b)));
-  const residual = sealedResidual
-    ? "WASM contains sealed/XOR-protected payload regions (transformative; requires BLA seed/key to invert)"
-    : null;
+  const residualParts = [];
+  if (sealedResidual) {
+    residualParts.push("WASM contains sealed/XOR-protected payload regions (transformative; requires BLA seed/key to invert)");
+  }
+  if (renameSuspects > 0) {
+    residualParts.push(`${renameSuspects} export name(s) match BLA's rename format (ops_xxxx_*); original names are only recoverable from BLA's rename map — function behaviour is preserved`);
+  }
+  const residual = residualParts.length ? residualParts.join("; ") : null;
+  const decoyExportsRemoved = removed.find((r) => r.kind === "bla-decoy-export")?.count ?? 0;
 
   return {
     text: result,
     removed,
     residual,
-    confidence: droppedCustom ? "high" : "medium",
+    confidence: droppedCustom || decoyExportsRemoved ? "high" : "medium",
     stats: { customSectionsKept: keptCustom, customSectionsDropped: droppedCustom },
   };
 }
