@@ -87,14 +87,6 @@ const runners = {
     { baseline: "clean" },
   ),
 
-  // js-ts-stringenc: same, on a TypeScript source (BLA's encryptStrings parses
-  // with TS+JSX plugins, single-file mode). Baseline is the clean tree; the
-  // runner needs node >= 23.6 for native TS type stripping (dev harness only).
-  "js-ts-stringenc": Object.assign(
-    (tree) => runNode(join(tree, "app.ts"), [], { cwd: tree }),
-    { baseline: "clean" },
-  ),
-
   "challenge-v6": (tree) => {
     const dir = unpackDir("v6");
     // vault.cjs expects core.wasm (+ panel.html) beside it
@@ -151,6 +143,23 @@ if (hasErlang) {
     );
     return { status: r.status, stdout: (r.stdout || "").trim(), stderr: r.stderr || "" };
   };
+}
+
+// Node TS-strip availability gate: js-ts-stringenc runs .ts with node's
+// native type stripping (default since node 23.6). On older node (CI matrix
+// includes 20.x/22.x) the fixture still gets detect/strip/additive checks and
+// equivalence degrades to "no runner" — never a fail. unbla itself does not
+// need TS execution; this is a harness-runner constraint only.
+const hasNodeTsStrip = (() => {
+  const [maj, min] = process.versions.node.split(".").map(Number);
+  return maj > 23 || (maj === 23 && min >= 6);
+})();
+if (hasNodeTsStrip) {
+  // Baseline is the clean tree (same rationale as js-stringenc).
+  runners["js-ts-stringenc"] = Object.assign(
+    (tree) => runNode(join(tree, "app.ts"), [], { cwd: tree }),
+    { baseline: "clean" },
+  );
 }
 
 // Clean-baseline runners: BLA's additive layers are OBSERVABLE in these
