@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- **TypeScript/JSX sources decode like plain JS**: `parseSource` now falls back
+  to a lazily-built `acorn-typescript` + `acorn-jsx` parser when plain acorn
+  rejects a source — plugin order ts-before-jsx, both factories called,
+  `locations: true` (required by acorn-typescript). The plugins are loaded
+  through `createRequire` on the CJS acorn build they bind to (mixing the ESM
+  and CJS acorn instances breaks every parse). BLA's `encryptStrings` parses
+  with TS+JSX plugins in single-file mode, so `.ts`/`.tsx`/`.jsx` files can
+  carry string stubs — Phase S now decodes them: annotations, generics,
+  `satisfies`, `as` casts, JSX attributes and expression-container call sites,
+  legacy decorators, enums. Type-level declarations are never DCE candidates.
+  New deps: `acorn-typescript`, `acorn-jsx` (both zero-dependency).
+- Harness fixture family `js-ts-stringenc`: genuine BLA `encryptStrings`
+  single-file output on a TypeScript app (seed `unbla-tsfix-seed-1`,
+  `includeUrls: true`) — URL + hex-token literals encrypted, below-threshold
+  label plaintext, TS surface (interface/type/generics/as-cast) preserved
+  through the strip; runner executes the tree with node's native type
+  stripping (dev harness needs node >= 23.6; unbla itself does not).
+- Tests: TS/JSX/decorator/enum decode paths, JSX attribute + expression
+  containers, enum DCE-survival, genuine TS fixture (CLI strip + behavioral
+  equivalence). 128 tests.
+
+### Changed
+
+- The fallback stripper's residual wording no longer blames TypeScript/JSX —
+  those parse now; only Flow, malformed, or exotic syntax reaches the fallback
+  (the stub is still named honestly in the residual).
+
 ## [0.3.1] - 2026-12-05
 
 ### Fixed

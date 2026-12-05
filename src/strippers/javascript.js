@@ -27,8 +27,40 @@
  */
 
 import * as acorn from "acorn";
+import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { isHoneySourceMap } from "./sourcemap.js";
+
+const nodeRequire = createRequire(import.meta.url);
+
+// TS/JSX-capable parser, built lazily — only sources that plain acorn rejects
+// need it. BLA's encryptStrings parses with TypeScript + JSX plugins, so
+// .ts/.tsx/.jsx files can carry string-encryption stubs and other JS-phase
+// artifacts (single-file mode accepts any file). Plugin order matters:
+// acorn-typescript first, acorn-jsx second (the reverse composition breaks
+// the class chain). Both are zero-dependency; if they are missing the plain
+// behavior is unchanged and the fallback stripper reports honestly.
+let tsjsxParser = null;
+let tsjsxUnavailable = false;
+function getTsjsxParser() {
+  if (tsjsxParser || tsjsxUnavailable) return tsjsxParser;
+  try {
+    const jsxMod = nodeRequire("acorn-jsx");
+    const tsMod = nodeRequire("acorn-typescript");
+    const jsxFactory = typeof jsxMod === "function" ? jsxMod : jsxMod.default;
+    const tsFactory = typeof tsMod === "function" ? tsMod : tsMod.default || tsMod.tsPlugin;
+    // The plugins bind to the CJS acorn instance they require internally.
+    // Extending the ESM build (the `import * as acorn` above) would mix two
+    // token-type universes and every parse would fail — build from the same
+    // CJS instance instead. AST shape is identical; unbla only reads .type
+    // strings and offsets, never instanceof.
+    const baseAcorn = nodeRequire("acorn");
+    tsjsxParser = baseAcorn.Parser.extend(tsFactory({ allowSatisfies: true }), jsxFactory());
+  } catch {
+    tsjsxUnavailable = true;
+  }
+  return tsjsxParser;
+}
 
 // BLA decoy-name shapes, used only for REPORTING what DCE removed.
 const BLA_NAME_RE = /^(?:_interlockSafetyCorpus|systemDiagnosticLog|collectEnvironmentDiagnostics|slotLatchSharedTokenImpl|verifyEnclaveAttestationSeal|assertAbiCompatibilityShim|reconcileEvidenceLedgerAnchor|quoteTpmPcrIntegrity|forwardNitroVsockDispatch|deriveSealedSessionTicket|advanceSealedStateMachine|loadHardwareCryptoManifest|_deriveContainmentCorpusDigest)[A-Za-z0-9_]*$|^[A-Za-z_][A-Za-z0-9]{2,}_[0-9a-f]{4}$/;
@@ -60,7 +92,21 @@ function parseSource(source) {
     try {
       return { ast: acorn.parse(source, { ...PARSE_OPTS, sourceType: "script" }), mode: "script" };
     } catch {
-      return null;
+      // TS/JSX fallback — BLA's encryptStrings parses with TS+JSX plugins, so
+      // .ts/.tsx/.jsx sources can reach here. acorn-typescript requires
+      // locations; the plain path above keeps them off.
+      const P = getTsjsxParser();
+      if (!P) return null;
+      const tsOpts = { ...PARSE_OPTS, locations: true };
+      try {
+        return { ast: P.parse(source, tsOpts), mode: "module" };
+      } catch {
+        try {
+          return { ast: P.parse(source, { ...tsOpts, sourceType: "script" }), mode: "script" };
+        } catch {
+          return null;
+        }
+      }
     }
   }
 }
@@ -1479,11 +1525,10 @@ function stripJavaScriptFallback(source) {
   }
   if (cuts.length) bump("decoy-corpus-fallback", cuts.length);
   text = text.replace(/\n{4,}/g, "\n\n\n");
-  // String-encryption stubs in unparseable sources (TS/JSX): decoding needs a
-  // JS parse, so we cannot restore the literals — but we must not stay quiet
-  // about the stub either. BLA's encryptStrings parses with TS+JSX plugins,
-  // so .ts/.tsx/.jsx files can carry the stub (single-file mode).
-  let residual = "source not parseable as plain JS (TypeScript/JSX or malformed) — only comment and corpus regexes applied; woven decoys may remain";
+  // String-encryption stubs in sources no parser accepts (Flow, malformed,
+  // exotic syntax): decoding needs a JS/TS parse, so we cannot restore the
+  // literals — but we must not stay quiet about the stub either.
+  let residual = "source not parseable as JS/TS/JSX (malformed, Flow, or unsupported syntax) — only comment and corpus regexes applied; woven decoys may remain";
   if (/\bvar\s+_blaS\s*=/.test(text) && /\bvar\s+_blaT\s*=/.test(text)) {
     residual += "; BLA string-encryption stub present — encoded literals remain (decode requires a plain-JS parse)";
   }

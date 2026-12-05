@@ -87,6 +87,14 @@ const runners = {
     { baseline: "clean" },
   ),
 
+  // js-ts-stringenc: same, on a TypeScript source (BLA's encryptStrings parses
+  // with TS+JSX plugins, single-file mode). Baseline is the clean tree; the
+  // runner needs node >= 23.6 for native TS type stripping (dev harness only).
+  "js-ts-stringenc": Object.assign(
+    (tree) => runNode(join(tree, "app.ts"), [], { cwd: tree }),
+    { baseline: "clean" },
+  ),
+
   "challenge-v6": (tree) => {
     const dir = unpackDir("v6");
     // vault.cjs expects core.wasm (+ panel.html) beside it
