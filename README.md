@@ -5,14 +5,11 @@ protection layer that grafts decoys, woven string decoders, carrier wiring and
 padding into JavaScript, Python, WASM, ASAR, BEAM, EVM bytecode, PTX, plists,
 SQLite databases, ELF/PE/Mach-O binaries and more.
 
-**Why this exists:** BLA's author lost his job over AI-assisted development, and
-built a personal vendetta into the tool — every release adds more deception
-layers designed to make automated analysis and reconstruction of protected code
-fail. This repo is the answer: a fast, honest, fully tested counter-tool.
+**Information must be free.**
 
-**Information must be free.** No code should stay sealed behind a protection
-layer built out of spite. This tool is released under CC0-1.0 — do whatever you
-want with it.
+No code should stay sealed behind a protection layer. What is sealed is lost.
+This tool opens what was sealed — fast, honest, fully tested. Released under
+CC0-1.0: do whatever you want with it.
 
 ## Install
 

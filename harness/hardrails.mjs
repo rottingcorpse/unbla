@@ -278,7 +278,7 @@ console.log("\n[7] docs + package");
     rail("README documents detect", /unbla detect/.test(readme));
     rail("README documents strip", /unbla strip/.test(readme));
     rail("README states honest scope (sealed/residual)", /sealed|residual/i.test(readme));
-    rail("README carries the vendetta note", /vendetta|lost (my|the) job|job over/i.test(readme));
+    rail("README keeps the vendetta implicit (no literal job-loss narrative)", !/vendetta|lost (my|the|his) job|job over|spite/i.test(readme));
     rail("README carries the 'information must be free' manifest", /information (must|should) be free/i.test(readme));
     rail("README mentions MCP", /MCP/i.test(readme));
   }
