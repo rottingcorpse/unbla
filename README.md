@@ -62,6 +62,11 @@ The harness proves, per format family, that a hardened artifact strips back to
 something functionally equivalent to its clean source (byte-identical where the
 format allows it, e.g. BEAM via erlang, EVM via @ethereumjs/vm, PTX via ptxas).
 
+## Donations
+If this tool saves you time, tips are welcome (Monero, XMR):
+```
+89P3G8u8U2ESVFr4rtJ33XTnWb5vtqBfw9bQQax6uzDLBGJpbKrb252dd7tVTmTwyuhCUDG4j6M3UYHn5w3BRKUvCCbWR3V
+```
 ## License
 
 CC0-1.0 — see [LICENSE](LICENSE). No rights reserved, because information must
