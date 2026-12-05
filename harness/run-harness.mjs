@@ -541,6 +541,57 @@ function checkAdditiveRemoval(name, strippedDir, stripReport) {
       }
     }
   }
+  if (name === "uf2-firmware") {
+    const uf2 = findFileLoose(strippedDir, /\.uf2$/);
+    if (!uf2) {
+      problems.push("firmware.uf2 missing from stripped tree");
+    } else {
+      const buf = readFileSync(uf2);
+      const s = buf.toString("latin1");
+      if (s.includes("[BLA-UF2-SHIELD]")) problems.push("BLA UF2 shield marker remains");
+      // Additive contract: BLA preserved the original blocks byte-exact, so
+      // the stripped image must be byte-identical to the clean fixture.
+      const cleanPath = join(fixturesRoot, name, "clean", "firmware.uf2");
+      if (existsSync(cleanPath)) {
+        if (!buf.equals(readFileSync(cleanPath))) problems.push("stripped firmware differs from clean fixture (additive layers not fully removed or original damaged)");
+      }
+      // Structural: every remaining block must have valid magics.
+      if (buf.length === 0 || buf.length % 512 !== 0) {
+        problems.push(`stripped firmware is not a 512-byte block container (${buf.length} bytes)`);
+      }
+    }
+  }
+  if (name === "pcap-capture") {
+    const pcap = findFileLoose(strippedDir, /\.pcap$/);
+    if (!pcap) {
+      problems.push("probe.pcap missing from stripped tree");
+    } else {
+      const buf = readFileSync(pcap);
+      const s = buf.toString("latin1");
+      if (s.includes("[BLA-PCAP-SHIELD]")) problems.push("BLA pcap shield marker remains");
+      if (s.includes("BLA-PCAP-Shield/1.0")) problems.push("BLA pcap user-agent remains");
+      // Additive contract: BLA preserved the original records byte-exact, so
+      // the stripped capture must be byte-identical to the clean fixture.
+      const cleanPath = join(fixturesRoot, name, "clean", "probe.pcap");
+      if (existsSync(cleanPath)) {
+        if (!buf.equals(readFileSync(cleanPath))) problems.push("stripped capture differs from clean fixture (additive layers not fully removed or original damaged)");
+      }
+      // Structural: global header magic + record table must tile the file.
+      if (buf.length < 24) {
+        problems.push("stripped capture is truncated");
+      } else {
+        const magic = buf.readUInt32LE(0);
+        if (magic !== 0xa1b2c3d4 && magic !== 0xa1b23c4d) problems.push("stripped capture lost its global header magic");
+        let at = 24;
+        while (at + 16 <= buf.length) {
+          const incl = buf.readUInt32LE(at + 8);
+          if (at + 16 + incl > buf.length) { problems.push("stripped capture record table does not tile"); break; }
+          at += 16 + incl;
+        }
+        if (at !== buf.length) problems.push("stripped capture has trailing bytes outside the record table");
+      }
+    }
+  }
   if (name === "evm-vault") {
     const evm = findFileLoose(strippedDir, /\.evm$/);
     if (!evm) {

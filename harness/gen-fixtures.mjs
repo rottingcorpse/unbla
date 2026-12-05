@@ -541,5 +541,146 @@ console.log(greet("unbla"));
   rmSync(work, { recursive: true, force: true });
   console.log(`✓ ${name}`);
 }
+// ---------------------------------------------------------------------------
+// 17. uf2-firmware — synthetic valid UF2 container (6 main-flash blocks).
+//     BLA appends NOT_MAIN_FLASH decoy blocks carrying [BLA-UF2-SHIELD];
+//     original blocks are preserved byte-exact, so the strip must restore the
+//     clean image byte-for-byte.
+// ---------------------------------------------------------------------------
+{
+  const name = "uf2-firmware";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const uf2 = buildUf2Fixture(6);
+  writeFileSync(join(clean, "firmware.uf2"), uf2);
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "firmware.uf2"), uf2);
+  harden(work, "unbla-uf2-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
+// ---------------------------------------------------------------------------
+// 18. pcap-capture — synthetic classic libpcap capture (3 Ethernet records:
+//     HTTP-like, DNS query, ack). BLA appends marker-carrying decoy packets
+//     (bankrupt intensity also adds answer floods); original records are
+//     preserved byte-exact, so the strip must restore the clean capture
+//     byte-for-byte.
+// ---------------------------------------------------------------------------
+{
+  const name = "pcap-capture";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const pcap = buildPcapFixture();
+  writeFileSync(join(clean, "probe.pcap"), pcap);
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "probe.pcap"), pcap);
+  harden(work, "unbla-pcap-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
+
+// --- synthetic container builders (shared by the two fixtures above) ---
+
+/** A valid UF2 image: `nBlocks` main-flash blocks, RP2040 family id. */
+function buildUf2Fixture(nBlocks) {
+  const blocks = [];
+  for (let i = 0; i < nBlocks; i++) {
+    const block = Buffer.alloc(512, 0);
+    const payload = Buffer.from(
+      `unbla-uf2-probe block ${i} — RP2040 flash content, deterministic filler.\n`,
+      "utf8",
+    );
+    block.writeUInt32LE(0x0a324655, 0); // magic start0
+    block.writeUInt32LE(0x9e5d5157, 4); // magic start1
+    block.writeUInt32LE(0x00000000, 8); // flags: main flash
+    block.writeUInt32LE(i * 256, 12); // target address
+    block.writeUInt32LE(payload.length, 16); // payload size
+    block.writeUInt32LE(i, 20); // blockNo
+    block.writeUInt32LE(nBlocks, 24); // numBlocks
+    block.writeUInt32LE(0xe48bff56, 28); // familyID: RP2040
+    payload.copy(block, 32);
+    block.writeUInt32LE(0x0ab16f30, 508); // magic end
+    blocks.push(block);
+  }
+  return Buffer.concat(blocks);
+}
+
+function ipv4Checksum(header) {
+  let sum = 0;
+  for (let i = 0; i < header.length; i += 2) sum += header.readUInt16BE(i);
+  while (sum > 0xffff) sum = (sum & 0xffff) + (sum >>> 16);
+  return (~sum) & 0xffff;
+}
+
+/** Minimal valid Ethernet + IPv4 frame; `l4` is the transport segment. */
+function buildEthernetFrame(l4, protocol) {
+  const eth = Buffer.alloc(14);
+  eth.write("aaaaaaaaaaaa", 0, "hex"); // dst MAC
+  eth.write("bbbbbbbbbbbb", 6, "hex"); // src MAC
+  eth.writeUInt16BE(0x0800, 12); // IPv4
+  const ip = Buffer.alloc(20);
+  ip[0] = 0x45; // v4, 20-byte header
+  ip[1] = 0;
+  ip.writeUInt16BE(20 + l4.length, 2); // total length
+  ip.writeUInt16BE(0x4000, 4); // id
+  ip[8] = 64; // ttl
+  ip[9] = protocol;
+  ip.write("0a000001", 12, "hex"); // src 10.0.0.1
+  ip.write("0a000002", 16, "hex"); // dst 10.0.0.2
+  ip.writeUInt16BE(ipv4Checksum(ip), 10);
+  return Buffer.concat([eth, ip, l4]);
+}
+
+function buildTcpSegment(payload, sport, dport) {
+  const tcp = Buffer.alloc(20);
+  tcp.writeUInt16BE(sport, 0);
+  tcp.writeUInt16BE(dport, 2);
+  tcp.writeUInt32BE(1234, 4); // seq
+  tcp.writeUInt32BE(0, 8); // ack
+  tcp[12] = 5 << 4; // data offset
+  tcp[13] = 0x18; // PSH+ACK
+  tcp.writeUInt16BE(65535, 14); // window
+  return Buffer.concat([tcp, payload]);
+}
+
+function buildUdpSegment(payload, sport, dport) {
+  const udp = Buffer.alloc(8);
+  udp.writeUInt16BE(sport, 0);
+  udp.writeUInt16BE(dport, 2);
+  udp.writeUInt16BE(8 + payload.length, 4); // length
+  return Buffer.concat([udp, payload]);
+}
+
+/** Classic libpcap (LE, microsecond) with 3 benign probe records. */
+function buildPcapFixture() {
+  const global = Buffer.alloc(24);
+  global.writeUInt32LE(0xa1b2c3d4, 0); // magic, microsecond, LE
+  global.writeUInt16LE(2, 4); // version major
+  global.writeUInt16LE(4, 6); // version minor
+  global.writeUInt32LE(0, 8); // thiszone
+  global.writeUInt32LE(0, 12); // sigfigs
+  global.writeUInt32LE(65535, 16); // snaplen
+  global.writeUInt32LE(1, 20); // linktype: Ethernet
+  const records = [
+    { ts: 1_700_000_000, frame: buildEthernetFrame(buildTcpSegment(Buffer.from("GET /probe HTTP/1.1\r\nHost: probe.internal\r\n\r\n", "utf8"), 40000, 80), 6) },
+    { ts: 1_700_000_001, frame: buildEthernetFrame(buildUdpSegment(Buffer.from("probe unbla", "utf8"), 40001, 53), 17) },
+    { ts: 1_700_000_002, frame: buildEthernetFrame(buildTcpSegment(Buffer.from("unbla-probe-ack", "utf8"), 80, 40000), 6) },
+  ];
+  const parts = [global];
+  for (const rec of records) {
+    const hdr = Buffer.alloc(16);
+    hdr.writeUInt32LE(rec.ts, 0);
+    hdr.writeUInt32LE(0, 4); // usec
+    hdr.writeUInt32LE(rec.frame.length, 8); // incl_len
+    hdr.writeUInt32LE(rec.frame.length, 12); // orig_len
+    parts.push(hdr, rec.frame);
+  }
+  return Buffer.concat(parts);
+}
+
 rmSync(stateRoot, { recursive: true, force: true });
 console.log("\nFixture generation complete.");

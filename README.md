@@ -55,7 +55,10 @@ binding rejects any modification; reported honestly, not forced.
 | SQLite / GGUF / safetensors | recovered | honey tables, trap columns, decoy metadata |
 | EVM / PTX / BEAM | recovered | trailer + padding, tarpit kernels, decoy chunks/atoms |
 | plist (XML) | recovered | decoy keys; **binary** plists are report-only |
-| Native ELF/PE/Mach-O, DEX, PYC, JVM, UF2, pcap, … | residual | report-only today — but BLA's layers here are largely **additive**; see the plan below |
+| UF2 firmware | recovered | decoy not-main-flash blocks removed — output byte-identical to clean |
+| libpcap captures | recovered | marker + answer-flood decoy packets removed — byte-identical; pcapng copied verbatim |
+| Bun standalone | recovered | BLA leaves the binary byte-exact; decoy `.bunfs-snapshot` sidecar dropped |
+| Native ELF/PE/Mach-O, DEX, PYC, JVM, … | residual | report-only today — but BLA's layers here are largely **additive**; see the plan below |
 | Sealed artifacts (self-seal) | sealed | integrity binding rejects modification |
 
 Most report-only rows are additive in BLA's own source (it appends decoy
@@ -76,15 +79,16 @@ unbla-mcp          # stdio JSON-RPC; tools: detect, strip
 Everything here is tested against real BLA output, not guesses:
 
 ```sh
-npm test                 # unit tests (128)
-npm run harness          # end-to-end: 18 fixture families, clean/hardened pairs
+npm test                 # unit tests (155)
+npm run harness          # end-to-end: 20 fixture families, clean/hardened pairs
 npm run hardrails        # structural completeness gate — run before releasing
 npm run track-bla        # check the BLA registry for new versions
 ```
 
 The harness proves, per format family, that a hardened artifact strips back to
 something functionally equivalent to its clean source (byte-identical where the
-format allows it, e.g. BEAM via erlang, EVM via @ethereumjs/vm, PTX via ptxas).
+format allows it, e.g. BEAM via erlang, EVM via @ethereumjs/vm, PTX via ptxas;
+UF2 firmware and libpcap captures come back byte-identical to the clean image).
 
 ## Donations
 If this tool saves you time, tips are welcome (Monero, XMR):

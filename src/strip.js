@@ -22,6 +22,8 @@ import { stripEvm } from "./strippers/evm.js";
 import { stripPtx } from "./strippers/ptx.js";
 import { stripPlist } from "./strippers/plist.js";
 import { stripBeam } from "./strippers/beam.js";
+import { stripUf2 } from "./strippers/uf2.js";
+import { stripPcap } from "./strippers/pcap.js";
 import { stripBinaryReport } from "./strippers/binary.js";
 import { FILE_MARKERS } from "./signatures.js";
 
@@ -30,6 +32,9 @@ const SIDECAR_PATH_RE = [
   /bla-harden-summary\.json$/,
   /(^|\/)\.bla-manifest\.json$/,
   /\.bla-sidecar|bla-sidecar-v1/,
+  // Bun standalone decoy-graph sidecar (BLA leaves the real binary byte-exact
+  // for code-signed / EOF-relative carriers and plants this honeypot beside it).
+  /\.bunfs-snapshot$/,
   /(^|\/)seal\.json$/i,
   /(^|\/)SEAL\.json$/,
 ];
@@ -231,13 +236,31 @@ export function stripTarget(target, opts = {}) {
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }
+        case "uf2": {
+          // BLA's UF2 shield is additive (appends NOT_MAIN_FLASH decoy blocks
+          // carrying [BLA-UF2-SHIELD]; original blocks byte-exact); removal is
+          // reversible, so uf2 gets a real stripper.
+          result = stripUf2(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath);
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
+        case "pcap": {
+          // Same additive contract as UF2: BLA appends marker-carrying decoy
+          // packets (plus bankrupt-only answer floods) and preserves the
+          // original record table byte-exact; removal is reversible.
+          result = stripPcap(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath);
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
         case "elf":
         case "pe":
         case "macho":
         case "dex":
         case "pyc":
-        case "uf2":
-        case "pcap":
         case "jvm":
         case "apk":
         case "zip": {

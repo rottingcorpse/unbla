@@ -36,6 +36,7 @@ export const FILE_MARKERS = [
   { id: "file.bla-harden-summary", weight: 6, kind: "path", value: /bla-harden-summary\.json$/, cat: "sidecar", note: "BLA harden run summary" },
   { id: "file.bla-manifest", weight: 5, kind: "path", value: /(^|\/)\.bla-manifest\.json$/, cat: "manifest", note: "BLA artifact manifest" },
   { id: "file.bla-sidecar", weight: 6, kind: "path", value: /\.bla-sidecar|bla-sidecar-v1/, cat: "sidecar", note: "BLA verify sidecar" },
+  { id: "file.bunfs-snapshot", weight: 6, kind: "path", value: /\.bunfs-snapshot$/, cat: "sidecar", note: "BLA Bun standalone decoy-graph sidecar (real binary left byte-exact)" },
   { id: "file.seal-json", weight: 3, kind: "path", value: /(^|\/)seal\.json$/i, cat: "seal", note: "possible BLA seal commitment (content-verified)" },
   { id: "file.bla-weave", weight: 4, kind: "path", value: /bla-weave|weave-plan/, cat: "deception", note: "BLA weave workorder" },
 ];
@@ -192,6 +193,11 @@ export const CONTENT_SIGNATURES = [
   { id: "fmt.beam-canary", weight: 7, kind: "string", value: "bla_beam_canary", cat: "format:beam", note: "BLA BEAM canary atom" },
   { id: "fmt.beam-shield-marker", weight: 7, kind: "string", value: "[BLA-BEAM-SHIELD]", cat: "format:beam", note: "BLA BEAM decoy chunk marker" },
   { id: "fmt.beam-tarpit-atom", weight: 6, kind: "regex", value: "\\bbla_tarpit_atom_\\d+_[0-9a-f]{4}\\b", cat: "format:beam", note: "BLA BEAM tarpit atom (atom-table flood)" },
+  // ---- format: UF2 firmware ----
+  { id: "fmt.uf2-shield-marker", weight: 7, kind: "string", value: "[BLA-UF2-SHIELD]", cat: "format:uf2", note: "BLA UF2 not-main-flash decoy block marker" },
+  // ---- format: libpcap capture ----
+  { id: "fmt.pcap-shield-marker", weight: 7, kind: "string", value: "[BLA-PCAP-SHIELD]", cat: "format:pcap", note: "BLA pcap decoy packet marker" },
+  { id: "fmt.pcap-user-agent", weight: 5, kind: "string", value: "BLA-PCAP-Shield/1.0", cat: "format:pcap", note: "BLA pcap decoy HTTP user-agent" },
   // ---- format: DEX / Android ----
   { id: "fmt.dex-xref", weight: 7, kind: "string", value: "BLA-DEX-XREF-V1", cat: "format:dex", note: "BLA DEX xref counter marker" },
   { id: "fmt.dex-canary-field", weight: 6, kind: "string", value: "@bool/bla_canary_", cat: "format:dex", note: "BLA DEX canary field annotation" },

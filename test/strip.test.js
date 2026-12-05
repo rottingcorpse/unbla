@@ -109,6 +109,43 @@ describe("stripper — fixtures", () => {
     assert.ok(Array.isArray(report.residual) && report.residual.length > 0, "v9 weaves decoys into live code — report must list residuals");
     assert.ok(report.residual.some((r) => /license\.cjs/.test(r)), "expected license.cjs residual");
   });
+
+  test("uf2-firmware: decoy blocks removed, image byte-identical to clean", { skip: !hasFixtures || !existsSync(join(fixturesRoot, "uf2-firmware")) }, () => {
+    const out = join(workRoot, "uf2-out");
+    const { status, report } = runStrip(join(fixturesRoot, "uf2-firmware", "hardened"), out);
+    assert.equal(status, 0);
+    const stripped = readFileSync(join(out, "firmware.uf2"));
+    const clean = readFileSync(join(fixturesRoot, "uf2-firmware", "clean", "firmware.uf2"));
+    assert.ok(stripped.equals(clean), "stripped firmware must be byte-identical to the clean fixture");
+    const kinds = (report?.filesWritten[0]?.removed || []).map((r) => r.kind);
+    assert.ok(kinds.includes("uf2-decoy-block"), `expected uf2-decoy-block removal, got ${kinds.join(",")}`);
+  });
+
+  test("pcap-capture: decoy packets removed, capture byte-identical to clean", { skip: !hasFixtures || !existsSync(join(fixturesRoot, "pcap-capture")) }, () => {
+    const out = join(workRoot, "pcap-out");
+    const { status, report } = runStrip(join(fixturesRoot, "pcap-capture", "hardened"), out);
+    assert.equal(status, 0);
+    const stripped = readFileSync(join(out, "probe.pcap"));
+    const clean = readFileSync(join(fixturesRoot, "pcap-capture", "clean", "probe.pcap"));
+    assert.ok(stripped.equals(clean), "stripped capture must be byte-identical to the clean fixture");
+    const kinds = (report?.filesWritten[0]?.removed || []).map((r) => r.kind);
+    assert.ok(kinds.includes("pcap-decoy-packet"), `expected pcap-decoy-packet removal, got ${kinds.join(",")}`);
+  });
+
+  test("bunfs-snapshot sidecar is dropped", { skip: !hasFixtures }, () => {
+    // BLA leaves bun carriers byte-exact and plants a decoy .bunfs-snapshot
+    // beside them; strip must drop the sidecar and keep the binary.
+    const dir = join(workRoot, "bunfs-tree");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "myapp"), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 0, 0, 0]));
+    writeFileSync(join(dir, "myapp.bunfs-snapshot"), Buffer.from("decoy graph"));
+    const out = join(workRoot, "bunfs-out");
+    const { status, report } = runStrip(dir, out);
+    assert.equal(status, 0);
+    assert.ok(existsSync(join(out, "myapp")), "binary must survive");
+    assert.ok(!existsSync(join(out, "myapp.bunfs-snapshot")), "decoy sidecar must be dropped");
+    assert.ok(report?.sidecarsRemoved?.includes("myapp.bunfs-snapshot"), "sidecar removal must be reported");
+  });
 });
 
 describe("stripper — synthetic JS", () => {

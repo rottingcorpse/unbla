@@ -43,8 +43,8 @@ mechanical; the risk is low and the equivalence gate is strict.
 | --- | --- | --- |
 | **Native ELF/PE/Mach-O** (unsigned) | appends a mapped `PF_R\|PF_X` `PT_LOAD` + `.enclave` `SHT_PROGBITS` decoy segment/section, or rides an EOF trailer; original code never references it (the "adr/RTTI/dispatch" strings live *inside* the decoy to fool RE tools) | drop the appended segment/section/trailer; rebuild section + program header tables; verify the binary still executes |
 | **UF2** | appends 512-byte comment blocks flagged `UF2_FLAG_NOT_MAIN_FLASH` carrying `[BLA-UF2-SHIELD]` | remove flag-not-main-flash decoy blocks by marker |
-| **pcap / pcapng** | appends decoy Ethernet flood packets (HTTP/DNS) with BLA markers | remove marker-carrying packets; keep original capture |
-| **bun-standalone** | Bun carrier rides an EOF trailer ("nothing is appended or patched") | remove the EOF trailer carrier |
+| **pcap** (classic libpcap) | appends decoy Ethernet packets (HTTP-like + DNS carrying BLA markers; bankrupt intensity adds ≥1000-answer DNS response floods) to the capture | remove marker-carrying records + answer-flood frames matched by BLA's own structural predicate; originals byte-exact; pcapng copied verbatim (BLA doesn't touch it) |
+| **bun-standalone** | leaves the carrier binary byte-exact (EOF-relative archives are never appended to) and plants a `.bunfs-snapshot` decoy-graph sidecar beside it | drop the sidecar; the binary needs no work |
 
 **Exclusion (stays report-only):** *signed* natives — Mach-O with
 `LC_CODE_SIGNATURE`, PE with Authenticode. BLA itself detects these as
@@ -130,3 +130,30 @@ behavior, not a gap to paper over:
 Each step lands as: stripper module → fixture (clean/hardened pair, genuine BLA
 output) → harness runner + equivalence check → hard-rail `MATRIX` status bump →
 CHANGELOG entry. Nothing is declared recovered until the harness proves it.
+
+---
+
+## Progress tracker
+
+Work log — updated as each step lands. `[x]` = stripper + genuine fixture +
+harness equivalence + hard-rail MATRIX bump + tests, all green.
+
+### Tier 1 — additive inversion
+- [x] UF2 decoy blocks (`firmware-uf2`) — done v0.5.0: `src/strippers/uf2.js`, marker+flag conjunction (BLA's own decoy rule), byte-identical recovery proven on a genuine fixture
+- [x] pcap decoy packets (`pcap-capture`) — done v0.5.0: `src/strippers/pcap.js`, marker records + BLA's answer-flood predicate, byte-identical recovery proven; pcapng/damaged → verbatim
+- [x] bun decoy sidecar (`bun-standalone`) — done v0.5.0: BLA never appends to bun binaries (red-line); fix is dropping the `.bunfs-snapshot` sidecar (`file.bunfs-snapshot` marker + `SIDECAR_PATH_RE`)
+- [ ] native ELF/PE/Mach-O `.enclave` segment/trailer (unsigned only)
+
+### Tier 2 — structural rewrites
+- [ ] JVM appended CP/attributes (`jvm-bytecode`)
+- [ ] PYC spliced `co_consts` (`python-pyc-weave`)
+- [ ] DEX appended sidecar strings + trailer (`dex-layout`)
+- [ ] R8 mapping decoys (`android-r8`)
+
+### Tier 3 — enforcement disabling
+- [ ] self-seal parity neutralization (flips challenge-v9 sealed → recovered)
+- [ ] manifest signature verify call-path disable
+- [ ] sidecar entanglement fail-closed disable
+
+### Tier 4 — keyless cryptanalysis
+- [ ] WASM XOR-mask sidecar unmask

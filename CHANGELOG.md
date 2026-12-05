@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+### Added
+
+- **UF2 firmware stripper** (`src/strippers/uf2.js`): BLA's firmware shield is
+  purely additive — it appends 512-byte decoy blocks flagged
+  `UF2_FLAG_NOT_MAIN_FLASH`/`FILE_CONTAINER` carrying `[BLA-UF2-SHIELD]` and
+  preserves the original blocks byte-exact. `strip` now removes exactly the
+  decoy blocks (flag + marker conjunction — BLA's own decoy rule, so genuine
+  not-main-flash blocks are kept), rebuilds the image byte-for-byte, and bails
+  to a verbatim copy with a residual note on malformed, partial, or
+  all-decoy images.
+- **libpcap capture stripper** (`src/strippers/pcap.js`): BLA appends decoy
+  records whose frames carry `[BLA-PCAP-SHIELD]` (HTTP-like + DNS packets) and,
+  at `bankrupt` intensity, DNS answer-flood responses (≥1000 answers, no
+  marker). `strip` drops every marker-carrying record plus answer-flood frames
+  matched by BLA's own structural predicate (Ethernet/IPv4/UDP:53, standard
+  DNS response, ≥1000 answers, first answer via compression pointer to the
+  question), and rebuilds the capture byte-for-byte — original record framing
+  included, both byte orders supported. Damaged/truncated record tables,
+  pcapng sections, and all-decoy captures bail verbatim with a residual note.
+- **Bun standalone sidecar drop**: BLA leaves bun carriers byte-exact (it never
+  appends to EOF-relative archives) and plants a `.bunfs-snapshot` decoy-graph
+  sidecar beside them. `strip` now detects and drops that sidecar
+  (`file.bunfs-snapshot` path marker) while keeping the untouched binary;
+  detect flags the sidecar by path.
+- Signature DB: `fmt.uf2-shield-marker`, `fmt.pcap-shield-marker`,
+  `fmt.pcap-user-agent` content signatures + `file.bunfs-snapshot` file marker
+  (113 signatures total; advisory sync against BLA source reports 0 new / 0
+  gone).
+- Harness: new `uf2-firmware` and `pcap-capture` fixture families generated
+  from genuine BLA hardening (272 decoy UF2 blocks; 160 marker packets + 10
+  answer floods); additive-removal checks prove byte-identity of the stripped
+  output against the clean fixture plus structural invariants (512-byte block
+  tiling; global-header magic + record-table tiling).
+
+### Fixed
+
+- CI: `node --test` with no path argument — Node 22+ rejects directory
+  arguments (`Cannot find module '<repo>/test'`), and the no-arg form
+  discovers the same 155 tests on Node 20/22/24 across the OS matrix.
+- Harness: the sqlite-products equivalence runner now gates on `node:sqlite`
+  availability, like the erlang/ts-strip gates — on Node < 22.5 the sqlite
+  stripper degrades to report-only passthrough, so equivalence degrades to
+  "no runner" instead of failing against a verbatim copy.
+
+### Changed
+
+- hard-rail MATRIX: `firmware-uf2` and `pcap-capture` moved from report-only
+  to stripped; `bun-standalone` note corrected (sidecar drop, not a carrier
+  rewrite).
+- Tests: 155 (was 128) — 18 dedicated UF2/pcap unit tests, fixture
+  byte-identity + sidecar-drop integration tests, and loop-derived coverage
+  for the 2 new fixture families and 4 new signatures; harness now 100/100
+  checks across 20 families; hardrails 43 fast / 46 deep.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
@@ -137,7 +193,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.5.0
+[0.4.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.4.0
 [0.3.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.3.1
 [0.3.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.3.0
 [0.2.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.2.0
