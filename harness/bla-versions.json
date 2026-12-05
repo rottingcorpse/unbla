@@ -4,12 +4,12 @@
   "behind": false,
   "registryChecked": true,
   "registryNote": null,
-  "lastCheckedAt": "2026-12-05T19:08:19.056Z",
+  "lastCheckedAt": "2026-12-05T19:28:50.158Z",
   "markerDrift": {
     "new": 0,
     "gone": 0
   },
   "formatDrift": {
-    "unknown": 23
+    "unknown": 0
   }
 }
