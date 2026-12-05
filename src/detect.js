@@ -33,8 +33,10 @@ const COMPILED = CONTENT_SIGNATURES.map((sig) => {
   if (sig.kind === "regex") {
     try {
       return { ...sig, re: new RegExp(sig.value, "i") };
-    } catch {
-      return { ...sig, re: null, broken: true };
+    } catch (e) {
+      // Fail fast: a regex that doesn't compile would otherwise be silently
+      // skipped forever, shrinking detection coverage with no signal.
+      throw new Error(`signature "${sig.id}" has an invalid regex: ${sig.value} (${e.message})`);
     }
   }
   return { ...sig };
@@ -75,7 +77,7 @@ function verdictFor(contentScore, structuralHits) {
 /**
  * Scan one file.
  * @param {{path:string, rel:string, size:number}} file
- * @param {{deep?:boolean}} opts deep enables the AST-free structural pass
+ * @param {object} [opts] reserved; walk-level options apply at scanTarget
  */
 export function scanFile(file, opts = {}) {
   const result = {
@@ -184,14 +186,13 @@ export function scanFile(file, opts = {}) {
 /**
  * Scan a target (file or directory tree).
  * @param {string} target
- * @param {{ all?:boolean, maxBytes?:number, maxFiles?:number, deep?:boolean, onProgress?:Function }} opts
+ * @param {{ all?:boolean, maxBytes?:number, maxFiles?:number }} opts
  */
 export function scanTarget(target, opts = {}) {
   const { files, skipped, truncated } = walkTarget(target, opts);
   const fileResults = [];
   for (const f of files) {
     fileResults.push(scanFile(f, opts));
-    if (opts.onProgress) opts.onProgress(f.rel);
   }
   const detected = fileResults.filter((r) => r.verdict !== "clean");
   const totalScore = fileResults.reduce((a, r) => a + r.score, 0);

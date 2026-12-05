@@ -6,17 +6,24 @@
  * BLA claims to protect so detection coverage matches the threat model.
  */
 
-import { readFileSync } from "node:fs";
+import { openSync, readSync, closeSync } from "node:fs";
 import { extname } from "node:path";
 
 const HEAD_BYTES = 16;
 
 function readHead(path) {
+  // Read only the first HEAD_BYTES — never the whole file (targets can be
+  // tens of MiB and this runs per candidate file).
+  let fd;
   try {
-    const fd = readFileSync(path);
-    return fd.length > HEAD_BYTES ? fd.subarray(0, HEAD_BYTES) : fd;
+    fd = openSync(path, "r");
+    const buf = Buffer.alloc(HEAD_BYTES);
+    const n = readSync(fd, buf, 0, HEAD_BYTES, 0);
+    return buf.subarray(0, n);
   } catch {
     return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 }
 

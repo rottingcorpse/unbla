@@ -64,6 +64,13 @@ export function walkTarget(target, opts = {}) {
         skipped.push(`${full} (stat failed)`);
         continue;
       }
+      if (fst.isDirectory()) {
+        // Symlink pointing at a directory: deliberately not traversed (loop
+        // avoidance). Recorded as skipped so the coverage gap stays visible
+        // instead of surfacing later as a read error.
+        skipped.push(`${full} (directory symlink; not traversed)`);
+        continue;
+      }
       if (fst.size > maxBytes) {
         skipped.push(`${full} (>${maxBytes} bytes)`);
         continue;

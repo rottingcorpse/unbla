@@ -12,11 +12,14 @@
  * initialized, tools/list, tools/call, ping.
  */
 import { createInterface } from "node:readline";
+import { readFileSync } from "node:fs";
 import { scanTarget } from "./detect.js";
 import { stripTarget } from "./strip.js";
 import { VALIDATED_FOR } from "./signatures.js";
 
-const SERVER_INFO = { name: "unbla", version: "0.2.0" };
+// Version comes from package.json — never hardcode it here (drift risk).
+const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const SERVER_INFO = { name: pkg.name, version: pkg.version };
 const PROTOCOL_VERSION = "2024-11-05";
 
 // ---------------------------------------------------------------------------
@@ -133,8 +136,11 @@ export function handleRequest(res, msg) {
   const isNotification = id === undefined || id === null;
 
   if (method === "initialize") {
+    // Spec-preferred: echo the client's requested protocol version back when
+    // present; fall back to the version this server implements.
+    const requested = params && typeof params.protocolVersion === "string" ? params.protocolVersion : null;
     reply(res, id, {
-      protocolVersion: PROTOCOL_VERSION,
+      protocolVersion: requested || PROTOCOL_VERSION,
       capabilities: { tools: {} },
       serverInfo: { ...SERVER_INFO, validatedForBla: VALIDATED_FOR.blaVersion },
     });

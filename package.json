@@ -7,6 +7,12 @@
     "unbla": "./bin/unbla.js",
     "unbla-mcp": "./bin/unbla-mcp.js"
   },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=18"
   },

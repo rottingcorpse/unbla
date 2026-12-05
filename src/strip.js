@@ -38,10 +38,11 @@ function isSidecar(rel) {
   return SIDECAR_PATH_RE.some((re) => re.test(rel));
 }
 
-function copyTree(srcRoot, destRoot) {
+function copyTree(srcRoot, destRoot, errors) {
   // Mirror the directory structure (files only; we rewrite content per file).
   // statSync follows symlinks: symlinked dirs are walked, symlinked files
-  // copied, broken links skipped.
+  // copied, broken links skipped. Copy failures are reported, never silent:
+  // a file missing from the cleaned copy must surface in report.errors.
   const stack = [[srcRoot, destRoot]];
   while (stack.length) {
     const [s, d] = stack.pop();
@@ -53,7 +54,9 @@ function copyTree(srcRoot, destRoot) {
       try { st = statSync(sp); } catch { continue; /* broken symlink */ }
       if (st.isDirectory()) stack.push([sp, dp]);
       else if (st.isFile()) {
-        try { copyFileSync(sp, dp); } catch { /* skip unreadable */ }
+        try { copyFileSync(sp, dp); } catch (e) {
+          if (errors) errors.push(`${relative(srcRoot, sp)} (copy failed: ${e.message})`);
+        }
       }
     }
   }
@@ -61,7 +64,7 @@ function copyTree(srcRoot, destRoot) {
 
 /**
  * @param {string} target file or directory
- * @param {{ out?:string, keepSidecars?:boolean, onProgress?:Function }} opts
+ * @param {{ out?:string, keepSidecars?:boolean }} opts
  */
 export function stripTarget(target, opts = {}) {
   const targetStat = lstatSync(target);
@@ -110,7 +113,7 @@ export function stripTarget(target, opts = {}) {
   const destRoot = isDir ? outDir : dirname(outDir);
   if (isDir) {
     if (existsSync(outDir)) rmSync(outDir, { recursive: true, force: true });
-    copyTree(target, outDir);
+    copyTree(target, outDir, report.errors);
   } else {
     mkdirSync(destRoot, { recursive: true });
     // single file: place cleaned copy next to original under outDir name
@@ -135,8 +138,8 @@ export function stripTarget(target, opts = {}) {
         }
       }
 
-      const fmt = detectFormat(full);
       const buf = readFileSync(full);
+      const fmt = detectFormat(full, buf);
       let result;
 
       switch (fmt.format) {
