@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CI matrix trimmed to one Node version (24.x — exercises every version gate
+  without skips) across the three OSes; older-Version degrade paths (sqlite
+  passthrough, TS-strip skip) are verified locally on Node 20/22 instead.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added
