@@ -468,6 +468,19 @@ runners["wasm-weave"] = Object.assign(
   },
   { baseline: "clean" },
 );
+// wasm-xor-mask: same probe (behaviour, not export names). The XOR-mask
+// entitlement pack lives in the data section; strip leaves it byte-exact and
+// reports the keyless recovery, so the honest baseline is the clean tree.
+runners["wasm-xor-mask"] = Object.assign(
+  (tree) => {
+    const r = spawnSync(process.execPath, [join(here, "wasm-inspect.mjs"), tree], {
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
 // GGUF runner: structural probe (counts, KV keys, tensor-data hash). BLA
 // grafts decoy KVs around the tensor data; the stripped model must present the
 // clean KV surface and byte-identical tensor data.

@@ -10,6 +10,12 @@
  * seals, sealed payloads) are NOT invertible without the seed/key; those are
  * reported as residual, not faked.
  *
+ * Tier 4 exception: BLA-lint-shaped XOR-mask sidecar entitlement packs (a
+ * masked blob with its plaintext 32-byte mask beside it in a data section)
+ * ARE invertible keylessly — unbla unmasks them statically and reports the
+ * recovered payload. The data section itself is left byte-exact: the runtime
+ * XOR needs the original bytes.
+ *
  * Section names BLA writes are seed-derived but share prefixes:
  *   pkg.manifest.*, vendor.attest.*, telemetry.lease.*, runtime.diag.*,
  *   symbol.index.*, abi.descriptor.*, plus a honey "name" section.
@@ -38,6 +44,231 @@ const BLA_DECOY_EXPORT_RE = /^enclave_export_[0-9a-f]{4}_\d+_/;
 // renamed to `ops_<4-hex-tag>_<snake_identifier>`. The rename is transformative
 // (original names live only in BLA's rename map), so we report, never rewrite.
 const BLA_RENAME_RE = /^ops_[0-9a-f]{4}_/;
+
+// ---------------------------------------------------------------------------
+// Tier 4 — XOR-mask sidecar entitlement packs (keyless recovery).
+//
+// BLA's own lint (wasm-xor-mask-sidecar-lint, round-6 red-team residual)
+// documents an entitlement pack stored in a WASM data section as
+// `masked_blob || plaintext_mask`: the 32-byte mask sits beside the blob, so
+// the pack can be XOR-unmasked with no key and no export call — bankrupt
+// export rename does not help against it. unbla performs that static unmask
+// and reports the recovered payload (BLA harden only ships this shape under
+// --allow-wasm-xor-mask-sidecar; the shield itself is additive, so the pack
+// survives hardening untouched).
+//
+// Layout + entropy bars mirror BLA 3.8.0's lint exactly (ground-truthed):
+//   plain = salt_i32LE @0 | rounds_u8 @4 | pad 3 | 4 × word_i32LE @8..23
+//           | clen_u16LE @24 | cipher @26..26+clen,  N = 26 + clen
+//   masked[i] = plain[i] ^ mask[i % 32]
+const MASK_LEN = 32;
+const MIN_BLOB = 40;
+const MAX_BLOB = 120;
+
+function maskEntropyOk(mask) {
+  if (mask.length !== MASK_LEN) return false;
+  let zeros = 0;
+  for (const b of mask) if (b === 0) zeros++;
+  if (zeros > 6) return false;
+  return new Set(mask).size >= 16;
+}
+
+function maskedBlobEntropyOk(blob) {
+  let zeros = 0;
+  for (const b of blob) if (b === 0) zeros++;
+  if (zeros > Math.floor(blob.length / 8)) return false;
+  return new Set(blob).size >= Math.floor(blob.length / 2);
+}
+
+/** Numeric unsigned LEB128 at `pos` (data-section sizes/lengths). */
+function readUlebAt(buf, pos) {
+  let value = 0, shift = 0;
+  while (pos < buf.length) {
+    const b = buf[pos++];
+    value |= (b & 0x7f) << shift;
+    shift += 7;
+    if (!(b & 0x80)) break;
+  }
+  return { value, next: pos };
+}
+
+/** Signed LEB128 (i32.const offsets in active data segments). */
+function decodeI32Leb(buf, offset) {
+  let result = 0, shift = 0, pos = offset, byte;
+  do {
+    byte = buf[pos++];
+    result |= (byte & 0x7f) << shift;
+    shift += 7;
+  } while (byte & 0x80 && pos < buf.length);
+  if (shift < 32 && (byte & 0x40)) result -= 1 << shift; // sign-extend
+  return { value: result, next: pos };
+}
+
+/**
+ * Extract active data-segment payloads (port of BLA's lint extractor):
+ * section id 11, segment count, per segment: flags (0/2 active with a memOff
+ * expression; passive/declarative skipped), offset expr, uleb length, payload.
+ */
+function extractDataPayloads(buf) {
+  const out = [];
+  let off = 8;
+  while (off < buf.length) {
+    const id = buf[off++];
+    const { value: size, next: afterSize } = readUlebAt(buf, off);
+    const start = afterSize;
+    const end = afterSize + size;
+    if (end > buf.length) break;
+    if (id === 11) {
+      let p = start;
+      try {
+        const { value: count, next: afterCount } = readUlebAt(buf, p);
+        p = afterCount;
+        for (let i = 0; i < count && p < end; i++) {
+          const flags = buf[p++];
+          let memOff = 0;
+          if (flags === 0 || flags === 2) {
+            if (flags === 2) p = readUlebAt(buf, p).next; // memory index
+            if (buf[p] === 0x41) {
+              p++;
+              const offRes = decodeI32Leb(buf, p);
+              memOff = offRes.value;
+              p = offRes.next;
+              if (buf[p] === 0x0b) p++;
+            } else {
+              while (p < end && buf[p] !== 0x0b) p++;
+              if (p < end) p++;
+            }
+          } else {
+            p += readUlebAt(buf, p).value; // passive/declarative body
+            continue;
+          }
+          const { value: dlen, next: afterLen } = readUlebAt(buf, p);
+          p = afterLen;
+          if (p + dlen > end) break;
+          out.push({ memOff, payload: Buffer.from(buf.subarray(p, p + dlen)) });
+          p += dlen;
+        }
+      } catch {
+        // malformed data section — ignore (mirrors the lint's tolerance)
+      }
+    }
+    off = end;
+  }
+  return out;
+}
+
+/**
+ * Detect a pack at payload[base..]; on hit return the fully recovered pack.
+ * Layout gates identical to BLA's looksLikeXorMaskedEntitlementPack.
+ */
+function recoverPackAt(payload, base) {
+  const maxN = Math.min(MAX_BLOB, payload.length - base - MASK_LEN);
+  for (let n = MIN_BLOB; n <= maxN; n++) {
+    const mask = payload.subarray(base + n, base + n + MASK_LEN);
+    if (!maskEntropyOk(mask)) continue;
+    if (!maskedBlobEntropyOk(payload.subarray(base, base + n))) continue;
+    const plain = Buffer.alloc(n);
+    for (let i = 0; i < n; i++) plain[i] = payload[base + i] ^ mask[i % MASK_LEN];
+    if (plain[5] || plain[6] || plain[7]) continue;
+    const rounds = plain[4];
+    if (rounds < 8 || rounds > 200) continue;
+    const clen = plain.readUInt16LE(24);
+    if (clen < 8 || clen > 200) continue;
+    if (26 + clen !== n) continue;
+    const words = [8, 12, 16, 20].map((o) => plain.readInt32LE(o));
+    if (words.filter((w) => w !== 0).length < 2) continue;
+    let nonPrint = 0;
+    for (let i = 26; i < n; i++) {
+      const b = plain[i];
+      if (b < 0x20 || b > 0x7e) nonPrint++;
+    }
+    if (nonPrint < Math.max(2, Math.floor(clen * 0.25))) continue;
+    return { blobLen: n, rounds, clen, salt: plain.readInt32LE(0), words, cipher: plain.subarray(26) };
+  }
+  return null;
+}
+
+/**
+ * Recover every XOR-masked entitlement pack in a WASM image — keyless, no
+ * export call (the mask sits beside the blob). Mirrors BLA's lint scan: base
+ * 0 for small payloads, bases [0, 64, 128, 256] beyond 256 bytes.
+ */
+export function recoverXorMaskedPacks(buf) {
+  if (buf.length < 8 || buf.readUInt32LE(0) !== 0x6d736100) return [];
+  const hits = [];
+  const seen = new Set();
+  for (const { memOff, payload } of extractDataPayloads(buf)) {
+    const bases = payload.length > 256 ? [0, 64, 128, 256] : [0];
+    for (const base of bases) {
+      if (base >= payload.length) continue;
+      const pack = recoverPackAt(payload, base);
+      if (!pack) continue;
+      const at = memOff + base;
+      if (seen.has(at)) continue;
+      seen.add(at);
+      hits.push({ memOff: at, ...pack });
+    }
+  }
+  return hits;
+}
+
+// Fixed deterministic pack bytes (fixture-reproducible), mirroring BLA's lint
+// test parameters: 31-byte cipher + 32-byte full-entropy mask.
+const TIER4_CIPHER = Buffer.from([
+  0x9a, 0x11, 0xf3, 0x07, 0x5c, 0x88, 0x2e, 0xd1, 0x64, 0xbb, 0x09, 0xe7,
+  0x35, 0xa2, 0x70, 0x18, 0xcd, 0x4f, 0x96, 0x23, 0x6b, 0xe0, 0x57, 0x8c,
+  0xf9, 0x14, 0xa6, 0x3d, 0x72, 0xeb, 0x05,
+]);
+const TIER4_MASK = Buffer.from([
+  0x37, 0xa5, 0x5c, 0xe3, 0x91, 0x28, 0xd6, 0x4b, 0x7f, 0x13, 0xae, 0x60,
+  0xc9, 0x35, 0x82, 0x5e, 0x1a, 0xb7, 0x44, 0xef, 0x76, 0x0d, 0xa3, 0x38,
+  0x5f, 0xc6, 0x90, 0x2b, 0x67, 0xdc, 0x41, 0x88,
+]);
+
+/**
+ * Build a minimal valid WASM carrying a BLA-lint-shaped XOR-mask entitlement
+ * pack: one active data segment = masked(blob) || plaintext mask (or blob only
+ * with `omitMaskSidecar` — round-7 key-dependent style), plus a `ping` export
+ * returning 42 so behaviour stays probeable. Ground-truth mirror of BLA's
+ * buildTestWasmWithXorMaskSidecar (wasm-xor-mask-sidecar-lint.ts); used by the
+ * unit tests, the hardrail, and the wasm-xor-mask fixture recipe. Pass
+ * `dataPayload` to override the segment bytes entirely (false-positive cases).
+ */
+export function buildTestWasmWithXorMaskPack(opts = {}) {
+  const salt = opts.salt ?? -1378167267;
+  const rounds = opts.rounds ?? 40;
+  const words = opts.words ?? [1041213620, -2107783877, -126968763, -156377045];
+  const cipher = opts.cipher ?? TIER4_CIPHER;
+  const mask = opts.mask ?? TIER4_MASK;
+  const omitMaskSidecar = opts.omitMaskSidecar ?? false;
+  const n = 26 + cipher.length;
+  const plain = Buffer.alloc(n);
+  plain.writeInt32LE(salt | 0, 0);
+  plain[4] = rounds & 0xff;
+  plain.writeInt32LE(words[0] | 0, 8);
+  plain.writeInt32LE(words[1] | 0, 12);
+  plain.writeInt32LE(words[2] | 0, 16);
+  plain.writeInt32LE(words[3] | 0, 20);
+  plain.writeUInt16LE(cipher.length, 24);
+  cipher.copy(plain, 26);
+  const masked = Buffer.alloc(n);
+  for (let i = 0; i < n; i++) masked[i] = plain[i] ^ mask[i % 32];
+  const dataPayload = opts.dataPayload ?? (omitMaskSidecar ? masked : Buffer.concat([masked, mask]));
+
+  const uleb = (v) => { const out = []; do { let b = v & 0x7f; v >>>= 7; if (v > 0) b |= 0x80; out.push(b); } while (v > 0); return out; };
+  const section = (id, body) => [id, ...uleb(body.length), ...body];
+  const bytes = Buffer.from([
+    0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
+    ...section(1, [1, 0x60, 0, 1, 0x7f]),                        // type: () -> i32
+    ...section(3, [1, 0]),                                       // func[0]: type 0
+    ...section(5, [1, 0, 1]),                                    // mem: 1 page min
+    ...section(7, [1, 4, 0x70, 0x69, 0x6e, 0x67, 0x00, 0x00]),   // export "ping"
+    ...section(10, [1, 4, 0, 0x41, 0x2a, 0x0b]),                 // code: i32.const 42
+    ...section(11, [1, 0x00, 0x41, 0x00, 0x0b, ...uleb(dataPayload.length), ...dataPayload]),
+  ]);
+  if (!WebAssembly.validate(bytes)) throw new Error("built test wasm is invalid");
+  return { bytes, plain, masked, mask, cipher, salt, rounds, words };
+}
 
 function encodeLeb128(value) {
   let v = BigInt(value);
@@ -202,6 +433,14 @@ export function stripWasm(buf, opts = {}) {
   const residualParts = [];
   if (sealedResidual) {
     residualParts.push("WASM contains sealed/XOR-protected payload regions (transformative; requires BLA seed/key to invert)");
+  }
+  // Tier 4: keyless recovery of XOR-masked entitlement packs (BLA lint shape).
+  // Data-section bytes are NOT rewritten (the runtime XOR needs the original
+  // bytes); the payload itself is recovered and reported.
+  for (const p of recoverXorMaskedPacks(buf)) {
+    residualParts.push(
+      `recovered ${p.blobLen}-byte XOR-masked entitlement pack at memOff=${p.memOff} without a key (data section left byte-exact): salt=${p.salt} rounds=${p.rounds} words=[${p.words.join(", ")}] cipher=${p.cipher.toString("hex")}`,
+    );
   }
   if (renameSuspects > 0) {
     residualParts.push(`${renameSuspects} export name(s) match BLA's rename format (ops_xxxx_*); original names are only recoverable from BLA's rename map — function behaviour is preserved`);

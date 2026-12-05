@@ -50,7 +50,7 @@ binding rejects any modification; reported honestly, not forced.
 | --- | --- | --- |
 | JS / TS / JSX / HTML / JSON | recovered | decoys, dead code, string encryption (incl. TS/JSX), honey source maps |
 | Python | recovered | decoy manifests + tarpits; in-body woven calls reported as residual |
-| WASM | recovered* | custom sections + export flood; *export **renames** need BLA's rename map |
+| WASM | recovered* | custom sections + export flood; XOR-mask entitlement packs recovered keylessly; *export **renames** need BLA's rename map |
 | ASAR | recovered* | decoy entries + integrity recompute; `unpacked` entries preserved |
 | SQLite / GGUF / safetensors | recovered | honey tables, trap columns, decoy metadata |
 | EVM / PTX / BEAM | recovered | trailer + padding, tarpit kernels, decoy chunks/atoms |

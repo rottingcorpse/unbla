@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { buildAsar } from "./asar-lib.mjs";
+import { buildTestWasmWithXorMaskPack } from "../src/strippers/wasm.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -39,11 +40,11 @@ if (!existsSync(blaCli)) {
   process.exit(1);
 }
 
-function harden(dir, seed, destDir) {
+function harden(dir, seed, destDir, extraArgs = []) {
   // BLA refuses backups/outputs inside the project dir — use a system temp
   // dir, then copy the hardened tree into the fixture.
   const out = mkdtempSync(join(tmpdir(), "unbla-harden-"));
-  execFileSync(process.execPath, [blaCli, "harden", ".", "--intensity", "bankrupt", "--seed", seed, "--output", out], {
+  execFileSync(process.execPath, [blaCli, "harden", ".", "--intensity", "bankrupt", "--seed", seed, ...extraArgs, "--output", out], {
     cwd: dir,
     stdio: "pipe",
     env: { ...process.env, BLA_STATE_DIR: join(out, ".bla-state") },
@@ -674,6 +675,29 @@ console.log(greet("unbla"));
   mkdirSync(work, { recursive: true });
   writeFileSync(join(work, "probe.pcap"), pcap);
   harden(work, "unbla-pcap-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
+
+// ---------------------------------------------------------------------------
+// 19. wasm-xor-mask — minimal WASM whose data segment carries a BLA-lint-shaped
+//     XOR-mask entitlement pack (masked blob || adjacent plaintext mask). BLA
+//     harden refuses this shape at bankrupt unless
+//     --allow-wasm-xor-mask-sidecar; the wasm shield is additive, so the pack
+//     survives hardening untouched. Tier 4: unbla recovers the pack keylessly
+//     on strip (data section left byte-exact).
+// ---------------------------------------------------------------------------
+{
+  const name = "wasm-xor-mask";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const { bytes } = buildTestWasmWithXorMaskPack({});
+  writeFileSync(join(clean, "core.wasm"), bytes);
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "core.wasm"), bytes);
+  harden(work, "unbla-wasm-xor-mask-seed", join(dir, "hardened"), ["--allow-wasm-xor-mask-sidecar"]);
   rmSync(work, { recursive: true, force: true });
   console.log(`✓ ${name}`);
 }

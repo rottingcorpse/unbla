@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-06
+
+### Added
+
+- **Tier 4 — keyless recovery of XOR-masked WASM entitlement packs.** BLA's
+  own lint (`wasm-xor-mask-sidecar-lint`, round-6 red-team residual) documents
+  entitlement packs stored in a WASM data section as `masked_blob ||
+  plaintext_mask`: the 32-byte mask sits beside the blob, so the pack can be
+  XOR-unmasked with no key and no export call — bankrupt export rename does
+  not help against it. `strip` now performs that static unmask and reports the
+  recovered salt/rounds/expected-words/cipher; the data section is left
+  byte-exact (the runtime XOR needs the original bytes, so rewriting would not
+  be behaviour-preserving). Ground-truthed against a real BLA 3.8.0 harden run
+  — harden refuses this shape at bankrupt unless
+  `--allow-wasm-xor-mask-sidecar`, and the additive shield leaves the pack
+  intact — via a new `wasm-xor-mask` fixture (clean + hardened pair; BLA's own
+  lint fires on the hardened side), 6 unit tests (recovery round-trip,
+  byte-exact data section, chaff coexistence, masked-only round-7 negative,
+  small-integer-table false-positive negative), and a hardrail pinning
+  recovery to BLA's lint ground truth. Scope note: challenge-v9 does not carry
+  this shape — its WASM keystream is key-dependent (SHA-256(key) KDF), which
+  stays an honest dead end without the key.
+
 ## [0.7.4] - 2026-12-06
 
 ### Added

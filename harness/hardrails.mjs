@@ -31,6 +31,7 @@ import {
   FILE_MARKERS,
   VERDICT_THRESHOLDS,
 } from "../src/signatures.js";
+import { buildTestWasmWithXorMaskPack, recoverXorMaskedPacks, stripWasm } from "../src/strippers/wasm.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -72,7 +73,7 @@ const MATRIX = {
   "python-ast-weave": { status: "stripped", unbla: "src/strippers/python.js", note: "AST weave layer" },
   sourcemap: { status: "stripped", unbla: "src/strippers/sourcemap.js", note: "decoy sourcesContent stripped" },
   sqlite: { status: "stripped", unbla: "src/strippers/sqlite.js", note: "honey tables + trap columns dropped" },
-  wasm: { status: "stripped", unbla: "src/strippers/wasm.js", note: "BLA custom sections removed" },
+  wasm: { status: "stripped", unbla: "src/strippers/wasm.js", note: "BLA custom sections removed; XOR-mask entitlement packs recovered keylessly (Tier 4)" },
   // --- report-only (transformative or container-level; verbatim copy + residual) ---
   "android-dex-xref": { status: "report-only", unbla: "src/strippers/binary.js", note: "DEX decoy xrefs live in compiled artifacts" },
   "android-r8": { status: "report-only", unbla: "src/strippers/binary.js", note: "R8 mapping decoys; DEX report-only" },
@@ -223,6 +224,33 @@ console.log("\n[3] stripper wiring");
     if (!testText.includes(mod)) orphans.push(`${f} not tested`);
   }
   rail("every stripper dispatched + tested", orphans.length === 0, orphans.join("; "));
+
+  // Tier 4 ground truth: keyless recovery of BLA-lint-shaped XOR-mask sidecar
+  // entitlement packs. Pinned to the same ground truth BLA's own lint uses
+  // (buildTestWasmWithXorMaskSidecar parameters) plus its two negative cases.
+  {
+    const bad = [];
+    const t = buildTestWasmWithXorMaskPack({});
+    const hits = recoverXorMaskedPacks(t.bytes);
+    if (hits.length !== 1) bad.push(`expected 1 pack recovery, got ${hits.length}`);
+    else {
+      const h = hits[0];
+      if (h.salt !== t.salt || h.rounds !== t.rounds || h.blobLen !== 57) bad.push("recovered fields mismatch");
+      if (!h.cipher.equals(t.cipher)) bad.push("recovered cipher mismatch");
+    }
+    if (recoverXorMaskedPacks(buildTestWasmWithXorMaskPack({ omitMaskSidecar: true }).bytes).length !== 0) {
+      bad.push("masked-only (round-7 key-dependent) pack claimed");
+    }
+    // BLA lint's own false-positive case: LE u32 table beside a zero region.
+    const table = Buffer.alloc(32);
+    [0x11, 40, 0x33, 0x44, 0x55, 0x66, 57, 0x77].forEach((v, i) => table.writeUInt32LE(v, i * 4));
+    const fp = buildTestWasmWithXorMaskPack({ dataPayload: Buffer.concat([Buffer.alloc(83), table]) });
+    if (recoverXorMaskedPacks(fp.bytes).length !== 0) bad.push("small-integer table claimed as pack");
+    const stripped = stripWasm(t.bytes);
+    if (!stripped.residual || !/recovered/.test(stripped.residual)) bad.push("strip residual lacks recovery claim");
+    if (!stripped.text || !stripped.text.equals(t.bytes)) bad.push("strip altered pack wasm bytes");
+    rail("Tier 4 XOR-mask pack recovery ground truth", bad.length === 0, bad.join("; "));
+  }
 }
 
 // ---------------------------------------------------------------------------
