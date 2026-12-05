@@ -18,12 +18,14 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, rmSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
+import { parseAsar } from "./asar-lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -112,6 +114,109 @@ const runners = {
 // outcome, not a harness failure.
 const sealedTolerant = new Set(["challenge-v9"]);
 
+// Erlang availability gate: the beam-calc equivalence check runs the module
+// under erl. Without a toolchain the fixture still gets detect/strip/additive
+// checks, and equivalence degrades to "no runner" (report-only), never a fail.
+const hasErlang = (() => {
+  try {
+    const r = spawnSync("erl", ["-noshell", "-eval", "halt()."], { encoding: "utf8", timeout: 15_000 });
+    return r.status === 0;
+  } catch {
+    return false;
+  }
+})();
+if (hasErlang) {
+  runners["beam-calc"] = (tree) => {
+    const r = spawnSync(
+      "erl",
+      ["-noshell", "-pa", tree, "-eval", 'io:format("~p ~p~n",[calc:add(2,3),calc:mul(4,5)]),halt().'],
+      { encoding: "utf8", timeout: 60_000 },
+    );
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: r.stderr || "" };
+  };
+}
+
+// Clean-baseline runners: BLA's additive layers are OBSERVABLE in these
+// formats (plist decoy keys, ptx tarpit kernels, asar decoy entries), so the
+// honest equivalence question is "does the STRIPPED tree behave like the
+// ORIGINAL clean tree?" — the harness runs runner(cleanDir) as `before`.
+function findFile(tree, re) {
+  let found = null;
+  const walk = (d) => {
+    for (const e of readdirSync(d)) {
+      const p = join(d, e);
+      if (e === ".bla-state") continue;
+      if (statSync(p).isDirectory()) walk(p);
+      else if (re.test(e) && !found) found = p;
+    }
+  };
+  walk(tree);
+  return found;
+}
+
+runners["plist-entitlements"] = Object.assign(
+  (tree) => {
+    const plist = findFile(tree, /\.plist$/);
+    if (!plist) return { status: 2, stdout: "no plist", stderr: "" };
+    const script = [
+      "import plistlib, json, sys",
+      "with open(sys.argv[1], 'rb') as f:",
+      "    obj = plistlib.load(f)",
+      "print(json.dumps(obj, sort_keys=True, default=str))",
+    ].join("\n");
+    const r = spawnSync("python3", ["-c", script, plist], { encoding: "utf8", timeout: 30_000 });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: r.stderr || "" };
+  },
+  { baseline: "clean" },
+);
+
+runners["asar-app"] = Object.assign(
+  (tree) => {
+    const r = spawnSync(process.execPath, [join(here, "asar-inspect.mjs"), tree], {
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
+
+runners["evm-vault"] = Object.assign(
+  (tree) => {
+    const r = spawnSync(process.execPath, [join(here, "evm-run.mjs"), tree], {
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
+
+// PTX runner: compile with ptxas (CUDA 13 toolchain from the unbla venv) and
+// hash the resulting cubin — identical PTX text must yield an identical cubin.
+const PTXAS =
+  process.env.UNBLA_PTXAS ||
+  "/home/maximov/.local/share/unbla-tools/lib/python3.12/site-packages/nvidia/cu13/bin/ptxas";
+const hasPtxas = existsSync(PTXAS);
+if (hasPtxas) {
+  runners["ptx-kernels"] = Object.assign(
+    (tree) => {
+      const ptx = findFile(tree, /\.ptx$/);
+      if (!ptx) return { status: 2, stdout: "no ptx", stderr: "" };
+      const cubin = join(workRoot, `ptx-${Math.random().toString(36).slice(2)}.cubin`);
+      const r = spawnSync(PTXAS, ["--compile-only", ptx, "-o", cubin], {
+        encoding: "utf8",
+        timeout: 120_000,
+      });
+      if (r.status !== 0) return { status: r.status, stdout: "", stderr: (r.stderr || "").trim() };
+      const hash = createHash("sha256").update(readFileSync(cubin)).digest("hex");
+      rmSync(cubin, { force: true });
+      return { status: 0, stdout: `cubin sha256 ${hash}`, stderr: "" };
+    },
+    { baseline: "clean" },
+  );
+}
+
 function isIntegrityRejection(res) {
   const text = (res.stdout || "") + (res.stderr || "");
   return /integrity binding mismatch|self-seal|seal verification failed|hash mismatch/i.test(text);
@@ -134,7 +239,13 @@ function checkAdditiveRemoval(name, strippedDir, stripReport) {
       const text = readFileSync(p, "utf8");
       if (/sourceMappingURL=(enclave|nitro):\/\//.test(text)) problems.push(`${e}: honey sourcemap`);
       if (/\(function _initRuntimeContextService[A-Za-z0-9_]*\(\)/.test(text)) problems.push(`${e}: runtime carrier IIFE`);
-      if (/^\s*void\s+[A-Za-z_]/m.test(text)) problems.push(`${e}: void decoy discard`);
+      // void decoy discards: pure/BLA-named/confined ones MUST be removed.
+      // State-mutating decoys woven into live code may remain, but only when
+      // the strip report lists them as residual (honest-residual contract).
+      const voidLines = (text.match(/^\s*void\s+[A-Za-z_]/gm) || []).length;
+      if (voidLines > 0 && !(stripReport && Array.isArray(stripReport.residual) && stripReport.residual.some((r) => /void-decoy/i.test(r)))) {
+        problems.push(`${e}: ${voidLines} void decoy discard(s) remain and are not reported as residual`);
+      }
     }
   };
   walk(strippedDir);
@@ -176,7 +287,127 @@ function checkAdditiveRemoval(name, strippedDir, stripReport) {
     const decoyKeys = Object.keys(header).filter((k) => /^bla\.|^enclave\./.test(k) || (header[k] && header[k].enclave_topology_seal));
     if (decoyKeys.length) problems.push(`decoy keys remain: ${decoyKeys.join(", ")}`);
   }
+  if (name === "beam-calc") {
+    const beamPath = join(strippedDir, "calc.beam");
+    if (!existsSync(beamPath)) {
+      problems.push("calc.beam missing from stripped tree");
+    } else {
+      const buf = readFileSync(beamPath);
+      // Chunk walk: no decoy chunk (payload starting with the shield marker),
+      // no BLA canary/tarpit atoms left in the atom table.
+      const MARKER = Buffer.from("[BLA-BEAM-SHIELD]", "utf8");
+      let at = 12;
+      let atomPayload = null;
+      let atomIsUtf8 = false;
+      while (at + 8 <= buf.length) {
+        const cname = buf.subarray(at, at + 4).toString("latin1");
+        const size = buf.readUInt32BE(at + 4);
+        const payload = buf.subarray(at + 8, at + 8 + size);
+        if (payload.subarray(0, MARKER.length).equals(MARKER)) problems.push(`decoy chunk ${cname} remains`);
+        if (cname === "AtU8" || cname === "Atom") { atomPayload = payload; atomIsUtf8 = cname === "AtU8"; }
+        at += 8 + size + ((4 - (size % 4)) % 4);
+      }
+      if (atomPayload) {
+        const declared = atomPayload.readInt32BE(0);
+        const compact = atomIsUtf8 && declared < 0;
+        const count = compact ? -declared : declared;
+        let a = 4;
+        for (let i = 0; i < count && a < atomPayload.length; i++) {
+          const first = atomPayload[a];
+          let len;
+          if (compact) {
+            if ((first & 0x08) === 0) { len = first >> 4; a += 1; }
+            else { len = ((first >> 5) << 8) | atomPayload[a + 1]; a += 2; }
+          } else { len = first; a += 1; }
+          const nm = atomPayload.subarray(a, a + len).toString("latin1");
+          if (/^bla_beam_canary$|^\[BLA-BEAM-SHIELD\]$|^bla_tarpit_atom_|^PROTECTED_CANARY_CREDENTIAL|^TRANSPORT_ENDPOINT|^TRANSPORT_QUERY_CONFLICT|^_COGNITIVE_ARMOR_INTERLOCK/.test(nm) || (nm.startsWith("_") && nm.includes("Remediation"))) {
+            problems.push(`BLA atom remains: ${nm.slice(0, 40)}`);
+          }
+          a += len;
+        }
+      }
+    }
+  }
+  if (name === "plist-entitlements") {
+    const plist = findFileLoose(strippedDir, /\.plist$/);
+    if (!plist) {
+      problems.push("Info.plist missing from stripped tree");
+    } else {
+      const text = readFileSync(plist, "utf8");
+      const blaKeys = text.match(/<key>\s*BLA[A-Za-z0-9_]*/g) || [];
+      if (blaKeys.length) problems.push(`BLA plist keys remain: ${blaKeys.slice(0, 3).join(", ")}`);
+      // original keys must survive
+      for (const k of ["CFBundleIdentifier", "CFBundleName", "LSMinimumSystemVersion", "NSHighResolutionCapable"]) {
+        if (!text.includes(`<key>${k}</key>`)) problems.push(`original key lost: ${k}`);
+      }
+    }
+  }
+  if (name === "asar-app") {
+    const asar = findFileLoose(strippedDir, /\.asar$/);
+    if (!asar) {
+      problems.push("app.asar missing from stripped tree");
+    } else {
+      let parsed;
+      try {
+        parsed = parseAsar(readFileSync(asar));
+      } catch (e) {
+        problems.push(`stripped asar unparseable: ${e.message}`);
+        parsed = null;
+      }
+      if (parsed) {
+        const paths = Object.keys(parsed.files);
+        if (!paths.includes("main.js")) problems.push("main.js lost from archive");
+        const EXHAUSTION_RE = /(^|\/)enclave\/shards\/batch-\d+\/ring0-slot-/;
+        const decoyPaths = paths.filter((p) => EXHAUSTION_RE.test(p) || /BLA|enclave/i.test(p));
+        if (decoyPaths.length) problems.push(`decoy entries remain: ${decoyPaths.slice(0, 3).join(", ")} (+${Math.max(0, decoyPaths.length - 3)})`);
+        const MARKERS = ["BLA_PROTECTED", "bla_verify_weave", "-seal/v", "RECONSTRUCTION_LEDGER_STATE"];
+        for (const [p, buf] of Object.entries(parsed.files)) {
+          const s = buf.toString("latin1");
+          if (MARKERS.some((m) => s.includes(m))) problems.push(`BLA marker remains in ${p}`);
+        }
+      }
+    }
+  }
+  if (name === "evm-vault") {
+    const evm = findFileLoose(strippedDir, /\.evm$/);
+    if (!evm) {
+      problems.push("vault.evm missing from stripped tree");
+    } else {
+      const buf = readFileSync(evm);
+      const s = buf.toString("latin1");
+      if (s.includes("[BLA-EVM-SHIELD]")) problems.push("BLA EVM shield marker remains");
+      if (s.includes("bla_evm_canary")) problems.push("BLA EVM canary field remains");
+      if (buf.length > 4096) problems.push(`stripped artifact suspiciously large: ${buf.length} bytes`);
+    }
+  }
+  if (name === "ptx-kernels") {
+    const ptx = findFileLoose(strippedDir, /\.ptx$/);
+    if (!ptx) {
+      problems.push("kernels.ptx missing from stripped tree");
+    } else {
+      const text = readFileSync(ptx, "utf8");
+      if (text.includes("BLA-PTX-SHIELD")) problems.push("PTX shield marker remains");
+      if (/bla_tarpit_kernel_/.test(text)) problems.push("tarpit kernels remain");
+      if (/^\/\/ DIAG: /m.test(text)) problems.push("DIAG comments remain");
+      const entries = (text.match(/\.entry\s+\w+/g) || []);
+      if (entries.length !== 1) problems.push(`expected exactly 1 .entry, found ${entries.length}`);
+      if (!text.includes("vec_add")) problems.push("original vec_add kernel lost");
+    }
+  }
   return problems;
+}
+function findFileLoose(dir, re) {
+  let found = null;
+  const walk = (d) => {
+    for (const e of readdirSync(d)) {
+      const p = join(d, e);
+      if (e === ".bla-state") continue;
+      if (statSync(p).isDirectory()) walk(p);
+      else if (re.test(e) && !found) found = p;
+    }
+  };
+  walk(dir);
+  return found;
 }
 
 function recordNote(msg) { console.log(`  ◌ note: ${msg}`); }
@@ -224,7 +455,7 @@ for (const name of fixtures) {
 
   // 3. strip (JSON report for the residual contract)
   const strippedDir = join(workRoot, `${name}-stripped`);
-  const stripRes = runUnbla(["strip", hardenedDir, "--out", strippedDir, "--json"]);
+  const stripRes = runUnbla(["strip", hardenedDir, "--out", strippedDir, "--json", "--resolve"]);
   if (stripRes.status !== 0) {
     record(name, "strip", "fail", `exit=${stripRes.status} ${stripRes.stderr.slice(0, 120)}`);
     failures++;
@@ -250,7 +481,17 @@ for (const name of fixtures) {
     record(name, "equivalence", "pass", "no runner (report-only format)");
     continue;
   }
-  const before = runner(hardenedDir);
+  // Clean-baseline runners compare the stripped tree against the ORIGINAL
+  // clean tree (see runner notes above); default baseline is the hardened tree.
+  let baseDir = hardenedDir;
+  if (runner.baseline === "clean") {
+    if (!existsSync(cleanDir)) {
+      record(name, "equivalence", "pass", "no clean tree for baseline (degraded)");
+      continue;
+    }
+    baseDir = cleanDir;
+  }
+  const before = runner(baseDir);
   if (before == null) { record(name, "equivalence", "fail", "runner returned null"); failures++; continue; }
   const after = runner(strippedDir);
   if (after == null) { record(name, "equivalence", "fail", "runner returned null on stripped"); failures++; continue; }

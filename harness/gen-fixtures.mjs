@@ -19,6 +19,8 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { buildAsar } from "./asar-lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -126,6 +128,16 @@ for (const v of ["v6", "v7", "v9"]) {
     const p = join(src, item);
     if (existsSync(p)) cpSync(p, join(dir, item), { recursive: true });
   }
+  // Clean counterpart for the no-false-positive detect test. v6's clean tree
+  // is materialized from BLA's public template + demo secrets (see
+  // harness/challenge-clean/v6); v7/v9 sources were never published, so those
+  // are faithful small reconstructions in the same formats, vendored under
+  // harness/challenge-clean/. Both sides stay in-repo — no bla-src dependency
+  // at fixture-consumption time.
+  const cleanSrc = join(repoRoot, "harness", "challenge-clean", v);
+  if (existsSync(cleanSrc)) {
+    cpSync(cleanSrc, join(dir, "clean"), { recursive: true });
+  }
   console.log(`✓ ${name} (from BLA challenge/${v})`);
 }
 
@@ -198,6 +210,205 @@ for (const v of ["v6", "v7", "v9"]) {
   } catch (e) {
     console.log(`- ${name}: gcc unavailable (${e.message.slice(0, 60)}), skipped`);
     rmSync(join(dir, "probe.c"), { force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6. beam-calc — compiled Erlang module; BLA appends decoy IFF chunks and
+//    canary atoms (purely additive: Code/ExpT/ImpT stay byte-exact)
+// ---------------------------------------------------------------------------
+{
+  const name = "beam-calc";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const erlFile = join(dir, "calc.erl");
+  writeFileSync(erlFile, [
+    "-module(calc).",
+    "-export([add/2, mul/2]).",
+    "add(A, B) -> A + B.",
+    "mul(A, B) -> A * B.",
+    "",
+  ].join("\n"));
+  try {
+    execFileSync("erlc", ["-o", clean, erlFile], { stdio: "pipe" });
+    rmSync(erlFile);
+    const work = join(dir, ".work");
+    mkdirSync(work, { recursive: true });
+    cpSync(join(clean, "calc.beam"), join(work, "calc.beam"));
+    mkdirSync(join(dir, "hardened"), { recursive: true });
+    harden(work, "unbla-beam-seed-1", join(dir, "hardened"));
+    rmSync(work, { recursive: true, force: true });
+    console.log(`✓ ${name}`);
+  } catch (e) {
+    console.log(`- ${name}: erlc unavailable (${e.message.slice(0, 60)}), skipped`);
+    rmSync(erlFile, { force: true });
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7. plist-entitlements — XML property list; BLA grafts decoy BLA* keys
+// ---------------------------------------------------------------------------
+{
+  const name = "plist-entitlements";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  writeFileSync(
+    join(clean, "Info.plist"),
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      '<plist version="1.0">',
+      "<dict>",
+      "  <key>CFBundleIdentifier</key>",
+      "  <string>com.example.calc</string>",
+      "  <key>CFBundleName</key>",
+      "  <string>Calc</string>",
+      "  <key>LSMinimumSystemVersion</key>",
+      "  <string>13.0</string>",
+      "  <key>NSHighResolutionCapable</key>",
+      "  <true/>",
+      "</dict>",
+      "</plist>",
+      "",
+    ].join("\n"),
+  );
+  try {
+    const work = join(dir, ".work");
+    mkdirSync(work, { recursive: true });
+    cpSync(join(clean, "Info.plist"), join(work, "Info.plist"));
+    mkdirSync(join(dir, "hardened"), { recursive: true });
+    harden(work, "unbla-plist-seed-1", join(dir, "hardened"));
+    rmSync(work, { recursive: true, force: true });
+    console.log(`✓ ${name}`);
+  } catch (e) {
+    console.log(`- ${name}: BLA harden failed (${e.message.slice(0, 60)}), skipped`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 8. asar-app — Electron archive; BLA adds decoy entries + weaves JS decoys
+// ---------------------------------------------------------------------------
+{
+  const name = "asar-app";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  try {
+    const archive = buildAsar({
+      "main.js": 'console.log("asar-hello", 6 * 7);\n',
+      "package.json": '{"name":"calc-app","version":"1.0.0","main":"main.js"}\n',
+    });
+    writeFileSync(join(clean, "app.asar"), archive);
+    const work = join(dir, ".work");
+    mkdirSync(work, { recursive: true });
+    cpSync(join(clean, "app.asar"), join(work, "app.asar"));
+    mkdirSync(join(dir, "hardened"), { recursive: true });
+    harden(work, "unbla-asar-seed-1", join(dir, "hardened"));
+    rmSync(work, { recursive: true, force: true });
+    console.log(`✓ ${name}`);
+  } catch (e) {
+    console.log(`- ${name}: asar build/harden failed (${e.message.slice(0, 60)}), skipped`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 9. evm-vault — Solidity runtime bytecode; BLA appends a canary CBOR trailer
+// ---------------------------------------------------------------------------
+{
+  const name = "evm-vault";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  try {
+    const require = createRequire(import.meta.url);
+    const solc = require("solc");
+    const out = JSON.parse(
+      solc.compile(
+        JSON.stringify({
+          language: "Solidity",
+          sources: {
+            "Vault.sol": {
+              content: "contract Vault { function ping() external pure returns (uint256) { return 42; } }\n",
+            },
+          },
+          settings: {
+            optimizer: { enabled: true },
+            outputSelection: { "*": { "*": ["evm", "bytecode", "deployedBytecode"] } },
+          },
+        }),
+      ),
+    );
+    const err = (out.errors || []).find((x) => x.severity === "error");
+    if (err) throw new Error(err.formattedMessage.slice(0, 80));
+    const c = out.contracts["Vault.sol"].Vault;
+    const obj = c.evm.deployedBytecode.object;
+    const hex = obj.startsWith("0x") ? obj.slice(2) : obj;
+    writeFileSync(join(clean, "vault.evm"), Buffer.from(hex, "hex"));
+    const work = join(dir, ".work");
+    mkdirSync(work, { recursive: true });
+    cpSync(join(clean, "vault.evm"), join(work, "vault.evm"));
+    mkdirSync(join(dir, "hardened"), { recursive: true });
+    harden(work, "unbla-evm-seed-1", join(dir, "hardened"));
+    rmSync(work, { recursive: true, force: true });
+    console.log(`✓ ${name}`);
+  } catch (e) {
+    console.log(`- ${name}: solc/harden failed (${e.message.slice(0, 60)}), skipped`);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 10. ptx-kernels — NVIDIA PTX text; BLA appends tarpit kernels + DIAG comments
+// ---------------------------------------------------------------------------
+{
+  const name = "ptx-kernels";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const ptx = [
+    "//",
+    "// unbla fixture — vector add kernel",
+    "//",
+    ".version 8.0",
+    ".target sm_75",
+    ".address_size 64",
+    "",
+    ".visible .entry vec_add(",
+    "\t.param .u64 param_a,",
+    "\t.param .u64 param_b,",
+    "\t.param .u64 param_c",
+    ")",
+    "{",
+    "\t.reg .u64 %rd<7>;",
+    "",
+    "\tld.param.u64 \t%rd1, [param_a];",
+    "\tld.param.u64 \t%rd2, [param_b];",
+    "\tld.param.u64 \t%rd3, [param_c];",
+    "\tld.global.u64 \t%rd4, [%rd1];",
+    "\tld.global.u64 \t%rd5, [%rd2];",
+    "\tadd.u64 \t   %rd6, %rd4, %rd5;",
+    "\tst.global.u64 \t[%rd3], %rd6;",
+    "\tret;",
+    "}",
+    "",
+  ].join("\n");
+  try {
+    writeFileSync(join(clean, "kernels.ptx"), ptx);
+    const work = join(dir, ".work");
+    mkdirSync(work, { recursive: true });
+    cpSync(join(clean, "kernels.ptx"), join(work, "kernels.ptx"));
+    mkdirSync(join(dir, "hardened"), { recursive: true });
+    harden(work, "unbla-ptx-seed-1", join(dir, "hardened"));
+    rmSync(work, { recursive: true, force: true });
+    console.log(`✓ ${name}`);
+  } catch (e) {
+    console.log(`- ${name}: ptx harden failed (${e.message.slice(0, 60)}), skipped`);
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 

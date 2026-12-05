@@ -1,0 +1,1058 @@
+//
+// unbla fixture — vector add kernel
+//
+.version 8.0
+.target sm_75
+.address_size 64
+
+.visible .entry vec_add(
+	.param .u64 param_a,
+	.param .u64 param_b,
+	.param .u64 param_c
+)
+{
+	.reg .u64 %rd<7>;
+
+	ld.param.u64 	%rd1, [param_a];
+	ld.param.u64 	%rd2, [param_b];
+	ld.param.u64 	%rd3, [param_c];
+	ld.global.u64 	%rd4, [%rd1];
+	ld.global.u64 	%rd5, [%rd2];
+	add.u64 	   %rd6, %rd4, %rd5;
+	st.global.u64 	[%rd3], %rd6;
+	ret;
+}
+
+// [BLA-PTX-SHIELD] Counter-REA GPU exhaustion trailer
+// DIAG: PROTECTED_CANARY_CREDENTIAL=AKIAIOSFODNN7EXAMPLE_2DD3_0
+// DIAG: PROTECTED_CANARY_CREDENTIAL=kms_enclave_lease_2dd3_245879c4
+// DIAG: PROTECTED_CANARY_CREDENTIAL=scm_quorum_ticket_2dd3_976666aa
+// DIAG: PROTECTED_CANARY_CREDENTIAL=AKIAIOSFODNN7EXAMPLE_2DD3_3
+// DIAG: PROTECTED_CANARY_CREDENTIAL=kms_enclave_lease_2dd3_f21794a5
+// DIAG: PROTECTED_CANARY_CREDENTIAL=scm_quorum_ticket_2dd3_e6804d0e
+// DIAG: PROTECTED_CANARY_CREDENTIAL=AKIAIOSFODNN7EXAMPLE_2DD3_6
+// DIAG: PROTECTED_CANARY_CREDENTIAL=kms_enclave_lease_2dd3_a9f67f1c
+.visible .entry bla_tarpit_kernel_0_42da(.param .u64 bla_tarpit_kernel_0_42da_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_0_42da_param_0];
+  // canary=8cb94344
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_1_f153(.param .u64 bla_tarpit_kernel_1_f153_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_1_f153_param_0];
+  // canary=3bad79e1
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_2_bef5(.param .u64 bla_tarpit_kernel_2_bef5_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_2_bef5_param_0];
+  // canary=8b51a89c
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_3_e499(.param .u64 bla_tarpit_kernel_3_e499_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_3_e499_param_0];
+  // canary=13c1ea33
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_4_0380(.param .u64 bla_tarpit_kernel_4_0380_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_4_0380_param_0];
+  // canary=db41e8c3
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_5_fd9d(.param .u64 bla_tarpit_kernel_5_fd9d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_5_fd9d_param_0];
+  // canary=77d4325a
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_6_dfd6(.param .u64 bla_tarpit_kernel_6_dfd6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_6_dfd6_param_0];
+  // canary=766bbabb
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_7_0b4d(.param .u64 bla_tarpit_kernel_7_0b4d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_7_0b4d_param_0];
+  // canary=f656c0ad
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_8_2ed2(.param .u64 bla_tarpit_kernel_8_2ed2_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_8_2ed2_param_0];
+  // canary=f253ca18
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_9_2e13(.param .u64 bla_tarpit_kernel_9_2e13_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_9_2e13_param_0];
+  // canary=38eaeb23
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_10_58e3(.param .u64 bla_tarpit_kernel_10_58e3_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_10_58e3_param_0];
+  // canary=9843fab0
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_11_28d0(.param .u64 bla_tarpit_kernel_11_28d0_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_11_28d0_param_0];
+  // canary=cc34eb7b
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_12_1eea(.param .u64 bla_tarpit_kernel_12_1eea_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_12_1eea_param_0];
+  // canary=6f60381f
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_13_68e6(.param .u64 bla_tarpit_kernel_13_68e6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_13_68e6_param_0];
+  // canary=d8b5ab9b
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_14_fdaa(.param .u64 bla_tarpit_kernel_14_fdaa_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_14_fdaa_param_0];
+  // canary=37e06b80
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_15_c3c6(.param .u64 bla_tarpit_kernel_15_c3c6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_15_c3c6_param_0];
+  // canary=48be2586
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_16_bc03(.param .u64 bla_tarpit_kernel_16_bc03_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_16_bc03_param_0];
+  // canary=391d30c0
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_17_4009(.param .u64 bla_tarpit_kernel_17_4009_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_17_4009_param_0];
+  // canary=5f81dc32
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_18_d312(.param .u64 bla_tarpit_kernel_18_d312_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_18_d312_param_0];
+  // canary=764b05d5
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_19_3e0e(.param .u64 bla_tarpit_kernel_19_3e0e_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_19_3e0e_param_0];
+  // canary=4115bf02
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_20_614d(.param .u64 bla_tarpit_kernel_20_614d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_20_614d_param_0];
+  // canary=4dfdd755
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_21_9d3d(.param .u64 bla_tarpit_kernel_21_9d3d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_21_9d3d_param_0];
+  // canary=6205cc87
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_22_5c6e(.param .u64 bla_tarpit_kernel_22_5c6e_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_22_5c6e_param_0];
+  // canary=2fd25536
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_23_fde8(.param .u64 bla_tarpit_kernel_23_fde8_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_23_fde8_param_0];
+  // canary=652e4b74
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_24_4837(.param .u64 bla_tarpit_kernel_24_4837_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_24_4837_param_0];
+  // canary=4951dceb
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_25_0709(.param .u64 bla_tarpit_kernel_25_0709_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_25_0709_param_0];
+  // canary=37949dbe
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_26_cd0d(.param .u64 bla_tarpit_kernel_26_cd0d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_26_cd0d_param_0];
+  // canary=72de96fa
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_27_41b6(.param .u64 bla_tarpit_kernel_27_41b6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_27_41b6_param_0];
+  // canary=b8f503f5
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_28_62f8(.param .u64 bla_tarpit_kernel_28_62f8_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_28_62f8_param_0];
+  // canary=7d2cfc5c
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_29_88a1(.param .u64 bla_tarpit_kernel_29_88a1_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_29_88a1_param_0];
+  // canary=a401e5f6
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_30_3dc8(.param .u64 bla_tarpit_kernel_30_3dc8_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_30_3dc8_param_0];
+  // canary=608c6917
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_31_b108(.param .u64 bla_tarpit_kernel_31_b108_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_31_b108_param_0];
+  // canary=7ae8dcbe
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_32_8380(.param .u64 bla_tarpit_kernel_32_8380_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_32_8380_param_0];
+  // canary=4e710a42
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_33_cc93(.param .u64 bla_tarpit_kernel_33_cc93_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_33_cc93_param_0];
+  // canary=1fc79e01
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_34_df21(.param .u64 bla_tarpit_kernel_34_df21_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_34_df21_param_0];
+  // canary=6f41be8a
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_35_a476(.param .u64 bla_tarpit_kernel_35_a476_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_35_a476_param_0];
+  // canary=0d46d154
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_36_8e0a(.param .u64 bla_tarpit_kernel_36_8e0a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_36_8e0a_param_0];
+  // canary=789dd434
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_37_c803(.param .u64 bla_tarpit_kernel_37_c803_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_37_c803_param_0];
+  // canary=da431ae8
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_38_9979(.param .u64 bla_tarpit_kernel_38_9979_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_38_9979_param_0];
+  // canary=ae59bb5b
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_39_408d(.param .u64 bla_tarpit_kernel_39_408d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_39_408d_param_0];
+  // canary=3afb4c34
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_40_e12d(.param .u64 bla_tarpit_kernel_40_e12d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_40_e12d_param_0];
+  // canary=ac332980
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_41_ff4b(.param .u64 bla_tarpit_kernel_41_ff4b_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_41_ff4b_param_0];
+  // canary=ae331993
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_42_d1e8(.param .u64 bla_tarpit_kernel_42_d1e8_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_42_d1e8_param_0];
+  // canary=6a3480f9
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_43_fe08(.param .u64 bla_tarpit_kernel_43_fe08_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_43_fe08_param_0];
+  // canary=d94a9d0b
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_44_d215(.param .u64 bla_tarpit_kernel_44_d215_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_44_d215_param_0];
+  // canary=6037fe9e
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_45_f4d7(.param .u64 bla_tarpit_kernel_45_f4d7_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_45_f4d7_param_0];
+  // canary=70148b92
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_46_9912(.param .u64 bla_tarpit_kernel_46_9912_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_46_9912_param_0];
+  // canary=4be9adf7
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_47_842b(.param .u64 bla_tarpit_kernel_47_842b_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_47_842b_param_0];
+  // canary=4cb40bca
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_48_7bb2(.param .u64 bla_tarpit_kernel_48_7bb2_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_48_7bb2_param_0];
+  // canary=0b88e4d0
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_49_4b5a(.param .u64 bla_tarpit_kernel_49_4b5a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_49_4b5a_param_0];
+  // canary=cb61daff
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_50_cf40(.param .u64 bla_tarpit_kernel_50_cf40_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_50_cf40_param_0];
+  // canary=530d36cc
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_51_73b0(.param .u64 bla_tarpit_kernel_51_73b0_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_51_73b0_param_0];
+  // canary=ef0bf172
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_52_f2a0(.param .u64 bla_tarpit_kernel_52_f2a0_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_52_f2a0_param_0];
+  // canary=3f6bc2db
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_53_0ede(.param .u64 bla_tarpit_kernel_53_0ede_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_53_0ede_param_0];
+  // canary=f2a15fda
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_54_5a1d(.param .u64 bla_tarpit_kernel_54_5a1d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_54_5a1d_param_0];
+  // canary=22133dc0
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_55_6d4d(.param .u64 bla_tarpit_kernel_55_6d4d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_55_6d4d_param_0];
+  // canary=08a9567c
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_56_1bc7(.param .u64 bla_tarpit_kernel_56_1bc7_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_56_1bc7_param_0];
+  // canary=361a5955
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_57_4a26(.param .u64 bla_tarpit_kernel_57_4a26_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_57_4a26_param_0];
+  // canary=54ad9ba6
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_58_3d52(.param .u64 bla_tarpit_kernel_58_3d52_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_58_3d52_param_0];
+  // canary=6371012e
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_59_0155(.param .u64 bla_tarpit_kernel_59_0155_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_59_0155_param_0];
+  // canary=5cc07de8
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_60_6469(.param .u64 bla_tarpit_kernel_60_6469_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_60_6469_param_0];
+  // canary=c46e7948
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_61_da4a(.param .u64 bla_tarpit_kernel_61_da4a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_61_da4a_param_0];
+  // canary=8869af07
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_62_58e7(.param .u64 bla_tarpit_kernel_62_58e7_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_62_58e7_param_0];
+  // canary=f464e51d
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_63_6794(.param .u64 bla_tarpit_kernel_63_6794_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_63_6794_param_0];
+  // canary=69723d38
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_64_cd5e(.param .u64 bla_tarpit_kernel_64_cd5e_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_64_cd5e_param_0];
+  // canary=d179bd8b
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_65_adc3(.param .u64 bla_tarpit_kernel_65_adc3_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_65_adc3_param_0];
+  // canary=f96cb74c
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_66_1ade(.param .u64 bla_tarpit_kernel_66_1ade_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_66_1ade_param_0];
+  // canary=bf6a8557
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_67_969a(.param .u64 bla_tarpit_kernel_67_969a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_67_969a_param_0];
+  // canary=d3c493ab
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_68_afb6(.param .u64 bla_tarpit_kernel_68_afb6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_68_afb6_param_0];
+  // canary=a13acb6e
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_69_5b1a(.param .u64 bla_tarpit_kernel_69_5b1a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_69_5b1a_param_0];
+  // canary=a0470135
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_70_5e26(.param .u64 bla_tarpit_kernel_70_5e26_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_70_5e26_param_0];
+  // canary=dce7fea4
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_71_9e66(.param .u64 bla_tarpit_kernel_71_9e66_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_71_9e66_param_0];
+  // canary=4b13c45d
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_72_f4b4(.param .u64 bla_tarpit_kernel_72_f4b4_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_72_f4b4_param_0];
+  // canary=0ed133b6
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_73_f65e(.param .u64 bla_tarpit_kernel_73_f65e_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_73_f65e_param_0];
+  // canary=dfc36f92
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_74_d923(.param .u64 bla_tarpit_kernel_74_d923_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_74_d923_param_0];
+  // canary=d784491a
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_75_25c6(.param .u64 bla_tarpit_kernel_75_25c6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_75_25c6_param_0];
+  // canary=c9579423
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_76_c638(.param .u64 bla_tarpit_kernel_76_c638_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_76_c638_param_0];
+  // canary=cf00fcd8
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_77_6a82(.param .u64 bla_tarpit_kernel_77_6a82_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_77_6a82_param_0];
+  // canary=9740ba77
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_78_3754(.param .u64 bla_tarpit_kernel_78_3754_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_78_3754_param_0];
+  // canary=d9531539
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_79_4611(.param .u64 bla_tarpit_kernel_79_4611_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_79_4611_param_0];
+  // canary=1591a9a9
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_80_81f7(.param .u64 bla_tarpit_kernel_80_81f7_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_80_81f7_param_0];
+  // canary=8a662e08
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_81_eb73(.param .u64 bla_tarpit_kernel_81_eb73_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_81_eb73_param_0];
+  // canary=1cc9b438
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_82_09de(.param .u64 bla_tarpit_kernel_82_09de_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_82_09de_param_0];
+  // canary=b13681bd
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_83_0ca9(.param .u64 bla_tarpit_kernel_83_0ca9_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_83_0ca9_param_0];
+  // canary=c541ff69
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_84_0acc(.param .u64 bla_tarpit_kernel_84_0acc_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_84_0acc_param_0];
+  // canary=e79bf8da
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_85_7145(.param .u64 bla_tarpit_kernel_85_7145_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_85_7145_param_0];
+  // canary=f6daa676
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_86_9da1(.param .u64 bla_tarpit_kernel_86_9da1_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_86_9da1_param_0];
+  // canary=21bf41e4
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_87_a385(.param .u64 bla_tarpit_kernel_87_a385_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_87_a385_param_0];
+  // canary=e5f9b0e4
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_88_f54a(.param .u64 bla_tarpit_kernel_88_f54a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_88_f54a_param_0];
+  // canary=3e6d1dd5
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_89_263d(.param .u64 bla_tarpit_kernel_89_263d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_89_263d_param_0];
+  // canary=21b5cafc
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_90_693d(.param .u64 bla_tarpit_kernel_90_693d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_90_693d_param_0];
+  // canary=566189eb
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_91_83ad(.param .u64 bla_tarpit_kernel_91_83ad_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_91_83ad_param_0];
+  // canary=9a36cb76
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_92_83ef(.param .u64 bla_tarpit_kernel_92_83ef_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_92_83ef_param_0];
+  // canary=e76cb31c
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_93_d95d(.param .u64 bla_tarpit_kernel_93_d95d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_93_d95d_param_0];
+  // canary=3bb57ad0
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_94_a725(.param .u64 bla_tarpit_kernel_94_a725_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_94_a725_param_0];
+  // canary=8df528a6
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_95_82ee(.param .u64 bla_tarpit_kernel_95_82ee_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_95_82ee_param_0];
+  // canary=52e1cf40
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_96_5542(.param .u64 bla_tarpit_kernel_96_5542_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_96_5542_param_0];
+  // canary=3ca2f606
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_97_f7b1(.param .u64 bla_tarpit_kernel_97_f7b1_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_97_f7b1_param_0];
+  // canary=7402bca1
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_98_911f(.param .u64 bla_tarpit_kernel_98_911f_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_98_911f_param_0];
+  // canary=4f2033e7
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_99_86d6(.param .u64 bla_tarpit_kernel_99_86d6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_99_86d6_param_0];
+  // canary=25a721d7
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_100_c71b(.param .u64 bla_tarpit_kernel_100_c71b_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_100_c71b_param_0];
+  // canary=a045b1a3
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_101_5e9a(.param .u64 bla_tarpit_kernel_101_5e9a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_101_5e9a_param_0];
+  // canary=9e1cc688
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_102_ecb3(.param .u64 bla_tarpit_kernel_102_ecb3_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_102_ecb3_param_0];
+  // canary=b785f842
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_103_5433(.param .u64 bla_tarpit_kernel_103_5433_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_103_5433_param_0];
+  // canary=79c66163
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_104_4167(.param .u64 bla_tarpit_kernel_104_4167_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_104_4167_param_0];
+  // canary=086e9972
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_105_d607(.param .u64 bla_tarpit_kernel_105_d607_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_105_d607_param_0];
+  // canary=cb23ec01
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_106_47c6(.param .u64 bla_tarpit_kernel_106_47c6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_106_47c6_param_0];
+  // canary=28859e8b
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_107_16cd(.param .u64 bla_tarpit_kernel_107_16cd_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_107_16cd_param_0];
+  // canary=f48ac239
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_108_efba(.param .u64 bla_tarpit_kernel_108_efba_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_108_efba_param_0];
+  // canary=ac518461
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_109_8a8a(.param .u64 bla_tarpit_kernel_109_8a8a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_109_8a8a_param_0];
+  // canary=b79bb388
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_110_9cf9(.param .u64 bla_tarpit_kernel_110_9cf9_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_110_9cf9_param_0];
+  // canary=2d592f69
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_111_606c(.param .u64 bla_tarpit_kernel_111_606c_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_111_606c_param_0];
+  // canary=153cc4ca
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_112_51fc(.param .u64 bla_tarpit_kernel_112_51fc_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_112_51fc_param_0];
+  // canary=cb4ba85e
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_113_6256(.param .u64 bla_tarpit_kernel_113_6256_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_113_6256_param_0];
+  // canary=c35a4090
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_114_69b4(.param .u64 bla_tarpit_kernel_114_69b4_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_114_69b4_param_0];
+  // canary=8ddb3119
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_115_0122(.param .u64 bla_tarpit_kernel_115_0122_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_115_0122_param_0];
+  // canary=aa8edcbd
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_116_bbb7(.param .u64 bla_tarpit_kernel_116_bbb7_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_116_bbb7_param_0];
+  // canary=91359676
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_117_8054(.param .u64 bla_tarpit_kernel_117_8054_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_117_8054_param_0];
+  // canary=9e9abbcc
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_118_5fa3(.param .u64 bla_tarpit_kernel_118_5fa3_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_118_5fa3_param_0];
+  // canary=eb535570
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_119_f70c(.param .u64 bla_tarpit_kernel_119_f70c_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_119_f70c_param_0];
+  // canary=d3bf220c
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_120_9b6a(.param .u64 bla_tarpit_kernel_120_9b6a_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_120_9b6a_param_0];
+  // canary=f8acfc09
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_121_3251(.param .u64 bla_tarpit_kernel_121_3251_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_121_3251_param_0];
+  // canary=cdaca89f
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_122_2c96(.param .u64 bla_tarpit_kernel_122_2c96_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_122_2c96_param_0];
+  // canary=b4cd9653
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_123_18b6(.param .u64 bla_tarpit_kernel_123_18b6_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_123_18b6_param_0];
+  // canary=47589275
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_124_6bf4(.param .u64 bla_tarpit_kernel_124_6bf4_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_124_6bf4_param_0];
+  // canary=6b5972e8
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_125_e6ed(.param .u64 bla_tarpit_kernel_125_e6ed_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_125_e6ed_param_0];
+  // canary=5bc032b7
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_126_d89d(.param .u64 bla_tarpit_kernel_126_d89d_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_126_d89d_param_0];
+  // canary=6dc2c300
+  ret;
+}
+
+.visible .entry bla_tarpit_kernel_127_002c(.param .u64 bla_tarpit_kernel_127_002c_param_0)
+{
+  .reg .b64 %rd<2>;
+  ld.param.u64 %rd1, [bla_tarpit_kernel_127_002c_param_0];
+  // canary=6d0c8f44
+  ret;
+}
+

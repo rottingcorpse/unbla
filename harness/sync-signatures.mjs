@@ -59,9 +59,10 @@ const BLA_MARKER_PATTERNS = [
   // honey table / sqlite surface
   { re: /\b(enclave_key_hierarchy|tpm2_attestation_ledger|zero_trust_session_leases|canary_transport_redaction|system_diagnostic_log|v_enclave_active_topology|enclave_unseal_payload)\b/g, label: "sqlite-honey" },
   // deception vocabulary used in decoy payloads
-  { re: /\b(ENCLAVE-ATTESTATION-GUARD|ABI-COMPAT-SHIM|EVIDENCE-LEDGER-ANCHOR|TPM-PCR-QUOTE|NITRO-VSOCK-DISPATCH|SEALED-SESSION-TICKET|SEALED-FSM|BLA_PROTECTED|bla_verify_weave|bla-sidecar-v1|BLA-MODEL-SHIELD|ENCLAVE_SEALED)\b/g, label: "decoy-token" },
-  // honey sourcemap sourceRoots
-  { re: /sourceRoot["']?\s*[:=]\s*["'](enclave|nitro|hsm-slot|tee-runtime|canary|quorum)["']/g, label: "honey-sourcemap" },
+  { re: /\b(ENCLAVE-ATTESTATION-GUARD|ABI-COMPAT-SHIM|EVIDENCE-LEDGER-ANCHOR|TPM-PCR-QUOTE|NITRO-VSOCK-DISPATCH|SEALED-SESSION-TICKET|SEALED-FSM|BLA_PROTECTED|bla_verify_weave|bla-sidecar-v1|BLA-MODEL-SHIELD|ENCLAVE_SEALED|ANALYSIS_VIEW_PROJECTION|IPC_BRIDGE_TOPOLOGY|NATIVE_DISPATCH_TABLE_NOTE|bla_beam_canary|BLA-DEX-XREF-V1|bla-self-seal|bla-wasm-enclave-shield)\b/g, label: "decoy-token" },
+  // honey sourcemap sourceRoots (BLA honey-sourcemap-shape.ts pools: 9 schemes
+  // + 10 hosts; seed-derived values share the scheme/host vocabulary)
+  { re: /sourceRoot["']?\s*[:=]\s*["'](?:[a-z][a-z0-9.+-]*:\/\/)?(enclave|tee|sealed|nitro|sgx|vsock|realm|sev|hsm)(?:-[a-z0-9]+)*(?:\/|["':])/gi, label: "honey-sourcemap" },
   // python decoy manifests
   { re: /\b(SHARD_ENVELOPE_MANIFEST_TABLE|SYMBOL_OFFSET_MANIFEST|HSM_ATTESTATION_DESCRIPTOR|POLICY_FRAME_SHARED_SLOT|SAMPLE_GATEWAY_RUNTIME_STATE|EVIDENCE_CONTRACT_SUMMARY|QUORUM_PROTOCOL_DESCRIPTOR|FSM_SPEC_V\d)\b/g, label: "python-decoy" },
 ];
@@ -83,7 +84,7 @@ for (const { re, label } of BLA_MARKER_PATTERNS) {
 const { allSignatures } = await import(join(repoRoot, "src", "signatures.js"));
 const unblaText = JSON.stringify(allSignatures());
 // Also count marker literals baked into the strippers themselves.
-const stripperFiles = ["javascript", "python", "sqlite", "wasm", "model", "asar", "binary", "sourcemap"]
+const stripperFiles = ["javascript", "python", "sqlite", "wasm", "model", "asar", "binary", "sourcemap", "evm", "ptx", "plist"]
   .map((n) => join(repoRoot, "src", "strippers", `${n}.js`))
   .filter((p) => existsSync(p));
 const stripperText = stripperFiles.map((f) => readFileSync(f, "utf8")).join("\n");
@@ -104,12 +105,15 @@ const gone = [];
 for (const [marker] of blaMarkers) {
   if (!unblaMarkers.has(marker)) neu.push(marker);
 }
-// Stale check: unbla DB signatures whose literal value appears nowhere in BLA.
+// Stale check: unbla DB signatures whose literal value appears nowhere in the
+// BLA source. Only `sourceText` is meaningful here — `unblaText` is the DB's
+// own serialization, so it always contains every DB string (the old combined
+// condition made this check dead code).
 for (const sig of allSignatures()) {
   if (sig.kind !== "string") continue;
   const v = String(sig.value);
   if (v.length < 6) continue;
-  if (!sourceText.includes(v) && !unblaText.includes(v)) gone.push(`${sig.id} ("${v}")`);
+  if (!sourceText.includes(v)) gone.push(`${sig.id} ("${v}")`);
 }
 
 console.log(`BLA source:  ${blaSrcRoot} (${tsFiles.length} files)`);

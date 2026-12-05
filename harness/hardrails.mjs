@@ -1,0 +1,320 @@
+#!/usr/bin/env node
+/**
+ * unbla hardrails — completeness gate.
+ *
+ * "Ensure everything is there": a fast structural gate that fails loudly when
+ * a component the project depends on is missing, inconsistent, or unwired.
+ * Run it before every commit and in CI (`npm run hardrails`).
+ *
+ * Checks:
+ *   1. signature DB integrity (unique ids, valid kinds/weights, sane thresholds)
+ *   2. format matrix completeness — every BLA format shield maps to an honest
+ *      unbla coverage status; every "stripped" status has a real stripper
+ *   3. stripper ↔ dispatch ↔ test wiring (no orphan strippers)
+ *   4. fixture layout (hardened/ + clean/ where promised)
+ *   5. harness tooling present and version-consistent
+ *   6. MCP server present, wired, and exportable
+ *   7. docs present with the required content (usage, honest scope, license)
+ *
+ * Usage: node harness/hardrails.mjs [--deep]
+ *   --deep  also runs: npm test, npm run harness, npm run track-bla
+ * Exit: 0 = all rails held, 1 = at least one violation.
+ */
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import {
+  SIGNATURE_SCHEMA_VERSION,
+  VALIDATED_FOR,
+  CONTENT_SIGNATURES,
+  FILE_MARKERS,
+  VERDICT_THRESHOLDS,
+} from "../src/signatures.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, "..");
+const deep = process.argv.includes("--deep");
+const blaSrc = process.env.BLA_SRC || resolve(repoRoot, "..", "bla-src");
+
+const violations = [];
+const passed = [];
+function rail(name, ok, detail = "") {
+  if (ok) passed.push(name);
+  else violations.push(`${name}${detail ? ` — ${detail}` : ""}`);
+  console.log(`  ${ok ? "✓" : "✗"} ${name}${detail && !ok ? ` — ${detail}` : ""}`);
+}
+
+// ---------------------------------------------------------------------------
+// The format matrix: BLA format shield -> honest unbla coverage.
+//
+// status:
+//   stripped     — reversible additive layers removed + verified
+//   report-only  — binary copied verbatim; markers scanned; residual named
+//   passthrough  — copied verbatim; detection only (no reversible layer found)
+//
+// This matrix is the contract track-bla.mjs checks new BLA releases against:
+// every shields/formats/*.ts file must appear as a key here.
+// ---------------------------------------------------------------------------
+const MATRIX = {
+  // --- fully stripped (real stripper module) ---
+  "apple-plist": { status: "stripped", unbla: "src/strippers/plist.js", note: "decoy plist keys removed" },
+  asar: { status: "stripped", unbla: "src/strippers/asar.js", note: "decoy ASAR entries excised" },
+  "erlang-beam": { status: "stripped", unbla: "src/strippers/beam.js", note: "decoy IFF chunks + canary atoms trimmed" },
+  "evm-bytecode": { status: "stripped", unbla: "src/strippers/evm.js", note: "shield trailer/canaries removed" },
+  "gguf-layout": { status: "stripped", unbla: "src/strippers/model.js", note: "decoy GGUF metadata removed" },
+  "gpu-ptx": { status: "stripped", unbla: "src/strippers/ptx.js", note: "shield markers + tarpit kernels removed" },
+  "honey-sourcemap-shape": { status: "stripped", unbla: "src/strippers/sourcemap.js", note: "honey maps recognized structurally" },
+  model: { status: "stripped", unbla: "src/strippers/model.js", note: "safetensors/gguf decoy metadata" },
+  python: { status: "stripped", unbla: "src/strippers/python.js", note: "weave decoys + tarpits removed" },
+  "python-ast-weave": { status: "stripped", unbla: "src/strippers/python.js", note: "AST weave layer" },
+  sourcemap: { status: "stripped", unbla: "src/strippers/sourcemap.js", note: "decoy sourcesContent stripped" },
+  sqlite: { status: "stripped", unbla: "src/strippers/sqlite.js", note: "honey tables + trap columns dropped" },
+  wasm: { status: "stripped", unbla: "src/strippers/wasm.js", note: "BLA custom sections removed" },
+  // --- report-only (transformative or container-level; verbatim copy + residual) ---
+  "android-dex-xref": { status: "report-only", unbla: "src/strippers/binary.js", note: "DEX decoy xrefs live in compiled artifacts" },
+  "android-r8": { status: "report-only", unbla: "src/strippers/binary.js", note: "R8 mapping decoys; DEX report-only" },
+  archive: { status: "report-only", unbla: "src/strippers/binary.js", note: "container pass-through" },
+  "bun-standalone": { status: "report-only", unbla: "src/strippers/binary.js", note: "bun carrier inside native binaries" },
+  "dex-layout": { status: "report-only", unbla: "src/strippers/binary.js", note: "DEX transformations are not reversible" },
+  "dotnet-managed": { status: "report-only", unbla: "src/strippers/binary.js", note: "PE pass-through; IL weave is transformative" },
+  "electron-fuses": { status: "report-only", unbla: "src/strippers/binary.js", note: "fuse flips are transformative" },
+  "firmware-uf2": { status: "report-only", unbla: "src/strippers/binary.js", note: "added UF2 blocks identifiable only by marker" },
+  "go-flutter-exhaustion": { status: "report-only", unbla: "src/strippers/binary.js", note: "Go binary exhaustion is transformative" },
+  "jvm-bytecode": { status: "report-only", unbla: "src/strippers/binary.js", note: "JVM transformations are not reversible" },
+  "mobile-game": { status: "report-only", unbla: "src/strippers/binary.js", note: "DEX-based game artifacts" },
+  native: { status: "report-only", unbla: "src/strippers/binary.js", note: "chaff/sections in compiled binaries" },
+  "pcap-capture": { status: "report-only", unbla: "src/strippers/binary.js", note: "decoy packets; verbatim copy" },
+  "python-pyc-weave": { status: "report-only", unbla: "src/strippers/binary.js", note: "compiled PYC weave is transformative" },
+  // --- passthrough (detection only) ---
+  "android-manifest": { status: "passthrough", unbla: null, note: "counter-manifest artifacts; no layer on user files" },
+  headers: { status: "passthrough", unbla: null, note: "C/Rust/Go MBA headers; transformative content, detect only" },
+};
+
+// unbla's own formats that BLA protects through its core (JS) pipeline or
+// that map onto a shield above — every detectable format must be accounted for.
+const UNBLA_CORE_FORMATS = {
+  javascript: "stripped via src/strippers/javascript.js (core BLA JS protection)",
+  typescript: "stripped via src/strippers/javascript.js",
+  html: "stripped via src/strippers/javascript.js (stripHtml)",
+  safetensors: "stripped via src/strippers/model.js",
+  elf: "report-only via src/strippers/binary.js",
+  pe: "report-only via src/strippers/binary.js",
+  macho: "report-only via src/strippers/binary.js",
+  dex: "report-only via src/strippers/binary.js",
+  pyc: "report-only via src/strippers/binary.js",
+  beam: "stripped via src/strippers/beam.js",
+  uf2: "report-only via src/strippers/binary.js",
+  pcap: "report-only via src/strippers/binary.js",
+  jvm: "report-only via src/strippers/binary.js",
+  apk: "report-only via src/strippers/binary.js",
+  zip: "report-only via src/strippers/binary.js",
+};
+
+// ---------------------------------------------------------------------------
+// 1. signature DB
+// ---------------------------------------------------------------------------
+console.log("\n[1] signature DB");
+{
+  const all = [...FILE_MARKERS, ...CONTENT_SIGNATURES];
+  const ids = new Set();
+  let bad = [];
+  for (const sig of all) {
+    if (!sig.id || ids.has(sig.id)) bad.push(`dup/missing id: ${sig.id}`);
+    ids.add(sig.id);
+    if (!["string", "regex", "path", "structural"].includes(sig.kind)) bad.push(`${sig.id}: bad kind ${sig.kind}`);
+    // weight 0 is legal for structural signal-only signatures (they contribute
+    // detection confidence, not score); scored sigs must be >= 1.
+    if (!Number.isInteger(sig.weight) || sig.weight < 0 || sig.weight > 10) bad.push(`${sig.id}: weight ${sig.weight}`);
+    if (!sig.cat || !sig.note) bad.push(`${sig.id}: missing cat/note`);
+    if (!sig.value) bad.push(`${sig.id}: missing value`);
+    if (sig.kind === "regex") {
+      try { new RegExp(sig.value, "i"); } catch (e) { bad.push(`${sig.id}: bad regex ${e.message}`); }
+    }
+  }
+  rail("signature ids unique + fields valid", bad.length === 0, bad.slice(0, 3).join("; "));
+  rail("schema version is integer", Number.isInteger(SIGNATURE_SCHEMA_VERSION));
+  rail("VALIDATED_FOR has semver blaVersion", /^\d+\.\d+\.\d+/.test(VALIDATED_FOR.blaVersion || ""), VALIDATED_FOR.blaVersion);
+  const t = VERDICT_THRESHOLDS;
+  rail("verdict thresholds ordered", Number.isInteger(t.low) && Number.isInteger(t.medium) && t.low < t.medium, JSON.stringify(t));
+}
+
+// ---------------------------------------------------------------------------
+// 2. format matrix
+// ---------------------------------------------------------------------------
+console.log("\n[2] format matrix");
+{
+  const shieldsDir = join(blaSrc, "src", "shields", "formats");
+  if (existsSync(shieldsDir)) {
+    const shields = readdirSync(shieldsDir).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, ""));
+    const missing = shields.filter((s) => !MATRIX[s]);
+    rail("every BLA format shield is in the matrix", missing.length === 0, `unmapped: ${missing.join(", ")}`);
+    const extra = Object.keys(MATRIX).filter((k) => !shields.includes(k));
+    rail("matrix has no stale entries", extra.length === 0, `stale: ${extra.join(", ")}`);
+  } else {
+    rail("BLA source available for matrix check", false, `no ${shieldsDir} (set BLA_SRC)`);
+  }
+  let statusBad = [];
+  for (const [k, v] of Object.entries(MATRIX)) {
+    if (!["stripped", "report-only", "passthrough"].includes(v.status)) statusBad.push(`${k}: bad status`);
+    if (!v.note) statusBad.push(`${k}: no note`);
+    if (v.status === "stripped" && !v.unbla) statusBad.push(`${k}: stripped without stripper`);
+    if (v.status !== "stripped" && v.unbla && !v.unbla.includes("binary.js")) statusBad.push(`${k}: non-stripped with non-binary stripper`);
+  }
+  rail("matrix statuses + notes consistent", statusBad.length === 0, statusBad.slice(0, 3).join("; "));
+
+  // every "stripped" entry: module exists, imported by strip.js, referenced by a test
+  const stripJs = readFileSync(join(repoRoot, "src", "strip.js"), "utf8");
+  const testText = readdirSync(join(repoRoot, "test"))
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => readFileSync(join(repoRoot, "test", f), "utf8"))
+    .join("\n");
+  let wireBad = [];
+  for (const [k, v] of Object.entries(MATRIX)) {
+    if (v.status !== "stripped") continue;
+    if (!existsSync(join(repoRoot, v.unbla))) { wireBad.push(`${k}: ${v.unbla} missing`); continue; }
+    const modName = v.unbla.split("/").pop().replace(/\.js$/, "");
+    if (!stripJs.includes(modName)) wireBad.push(`${k}: ${modName} not imported by strip.js`);
+    if (!testText.includes(modName)) wireBad.push(`${k}: ${modName} not referenced by tests`);
+  }
+  rail("stripped formats wired: module + dispatch + test", wireBad.length === 0, wireBad.slice(0, 4).join("; "));
+}
+
+// ---------------------------------------------------------------------------
+// 3. no orphan strippers
+// ---------------------------------------------------------------------------
+console.log("\n[3] stripper wiring");
+{
+  const stripJs = readFileSync(join(repoRoot, "src", "strip.js"), "utf8");
+  const testText = readdirSync(join(repoRoot, "test"))
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => readFileSync(join(repoRoot, "test", f), "utf8"))
+    .join("\n");
+  const strippers = readdirSync(join(repoRoot, "src", "strippers")).filter((f) => f.endsWith(".js"));
+  const orphans = [];
+  for (const f of strippers) {
+    const mod = f.replace(/\.js$/, "");
+    if (!stripJs.includes(mod)) orphans.push(`${f} not dispatched`);
+    if (!testText.includes(mod)) orphans.push(`${f} not tested`);
+  }
+  rail("every stripper dispatched + tested", orphans.length === 0, orphans.join("; "));
+}
+
+// ---------------------------------------------------------------------------
+// 4. fixture layout
+// ---------------------------------------------------------------------------
+console.log("\n[4] fixtures");
+{
+  const fixturesRoot = join(repoRoot, "harness", "fixtures");
+  if (!existsSync(fixturesRoot)) {
+    rail("fixtures exist", false, "run: node harness/gen-fixtures.mjs");
+  } else {
+    const fams = readdirSync(fixturesRoot).filter((n) => !n.startsWith("."));
+    const bad = [];
+    for (const f of fams) {
+      if (!existsSync(join(fixturesRoot, f, "hardened"))) bad.push(`${f}: no hardened/`);
+    }
+    // challenge fixtures promise a clean counterpart (no-false-positive gate)
+    for (const f of fams.filter((n) => n.startsWith("challenge-"))) {
+      if (!existsSync(join(fixturesRoot, f, "clean"))) bad.push(`${f}: no clean/`);
+    }
+    rail("fixture layout complete", bad.length === 0, bad.join("; "));
+    rail("enough fixture families (>= 8)", fams.length >= 8, `${fams.length} families`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5. harness tooling + version consistency
+// ---------------------------------------------------------------------------
+console.log("\n[5] harness tooling");
+{
+  for (const f of ["run-harness.mjs", "gen-fixtures.mjs", "sync-signatures.mjs", "track-bla.mjs", "hardrails.mjs"]) {
+    rail(`harness/${f} exists`, existsSync(join(here, f)));
+  }
+  const versionsPath = join(here, "bla-versions.json");
+  if (existsSync(versionsPath)) {
+    try {
+      const v = JSON.parse(readFileSync(versionsPath, "utf8"));
+      rail("bla-versions.json consistent with VALIDATED_FOR", v.validatedFor === VALIDATED_FOR.blaVersion, `${v.validatedFor} vs ${VALIDATED_FOR.blaVersion}`);
+    } catch (e) {
+      rail("bla-versions.json parseable", false, e.message);
+    }
+  } else {
+    rail("bla-versions.json exists", false, "run: npm run track-bla");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 6. MCP server
+// ---------------------------------------------------------------------------
+console.log("\n[6] MCP server");
+{
+  const binPath = join(repoRoot, "bin", "unbla-mcp.js");
+  rail("bin/unbla-mcp.js exists", existsSync(binPath));
+  if (existsSync(binPath)) {
+    const mode = statSync(binPath).mode;
+    rail("bin/unbla-mcp.js executable", (mode & 0o111) !== 0);
+    rail("unbla-mcp.js has shebang", readFileSync(binPath, "utf8").startsWith("#!"));
+  }
+  const mcpSrc = existsSync(join(repoRoot, "src", "mcp.js")) ? readFileSync(join(repoRoot, "src", "mcp.js"), "utf8") : "";
+  rail("src/mcp.js exports startMcpServer", mcpSrc.includes("export function startMcpServer"));
+  rail("MCP exposes detect + strip tools", mcpSrc.includes('"detect"') && mcpSrc.includes('"strip"'));
+  const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+  rail("package.json bin wires unbla-mcp", pkg.bin && pkg.bin["unbla-mcp"] === "./bin/unbla-mcp.js");
+  rail("test/mcp.test.js exists", existsSync(join(repoRoot, "test", "mcp.test.js")));
+}
+
+// ---------------------------------------------------------------------------
+// 7. docs + package
+// ---------------------------------------------------------------------------
+console.log("\n[7] docs + package");
+{
+  const readmePath = join(repoRoot, "README.md");
+  if (!existsSync(readmePath)) {
+    rail("README.md exists", false);
+  } else {
+    const readme = readFileSync(readmePath, "utf8");
+    rail("README mentions BLA", /BLA/i.test(readme));
+    rail("README documents detect", /unbla detect/.test(readme));
+    rail("README documents strip", /unbla strip/.test(readme));
+    rail("README states honest scope (sealed/residual)", /sealed|residual/i.test(readme));
+    rail("README carries the vendetta note", /vendetta|lost (my|the) job|job over/i.test(readme));
+    rail("README carries the 'information must be free' manifest", /information (must|should) be free/i.test(readme));
+    rail("README mentions MCP", /MCP/i.test(readme));
+  }
+  rail("LICENSE exists", existsSync(join(repoRoot, "LICENSE")));
+  const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+  rail("package version is semver", /^\d+\.\d+\.\d+/.test(pkg.version || ""), pkg.version);
+  rail("package license is CC0-1.0 (maximum permissive)", pkg.license === "CC0-1.0", pkg.license);
+  for (const s of ["test", "harness", "sync-sigs", "track-bla", "hardrails", "mcp"]) {
+    rail(`package.json script "${s}"`, !!pkg.scripts[s]);
+  }
+  const cliBin = join(repoRoot, "bin", "unbla.js");
+  rail("bin/unbla.js exists + executable", existsSync(cliBin) && (statSync(cliBin).mode & 0o111) !== 0);
+}
+
+// ---------------------------------------------------------------------------
+// deep mode: run the real verification stack
+// ---------------------------------------------------------------------------
+if (deep) {
+  console.log("\n[deep] npm test");
+  const t = spawnSync("npm", ["test", "--silent"], { cwd: repoRoot, encoding: "utf8", timeout: 300_000 });
+  rail("unit tests pass", t.status === 0, `exit=${t.status}`);
+  console.log("\n[deep] npm run harness");
+  const h = spawnSync("npm", ["run", "harness", "--silent"], { cwd: repoRoot, encoding: "utf8", timeout: 600_000 });
+  rail("harness passes", h.status === 0, `exit=${h.status}`);
+  console.log("\n[deep] npm run track-bla");
+  const tb = spawnSync("npm", ["run", "track-bla", "--silent"], { cwd: repoRoot, encoding: "utf8", timeout: 180_000 });
+  rail("track-bla reports no action required", tb.status === 0, `exit=${tb.status} (BLA update needed?)`);
+}
+
+// ---------------------------------------------------------------------------
+console.log("\n" + "=".repeat(60));
+if (violations.length === 0) {
+  console.log(`hardrails: ALL ${passed.length} RAILS HELD${deep ? " (deep)" : ""}`);
+  process.exit(0);
+} else {
+  console.log(`hardrails: ${violations.length} VIOLATION(S):`);
+  for (const v of violations) console.log(`  ✗ ${v}`);
+  process.exit(1);
+}

@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+/**
+ * unbla harness — BLA version tracker.
+ *
+ * Knows the LATEST published bla-agents version, compares it against the
+ * version unbla is validated for (src/signatures.js VALIDATED_FOR), diffs the
+ * BLA source marker surface (via sync-signatures.mjs) and the format matrix,
+ * and writes a precise, machine-readable task list for a coding agent that
+ * must update unbla for a new BLA release.
+ *
+ * Outputs:
+ *   harness/bla-versions.json        — version state (latest / validated / last check)
+ *   harness/bla-update-tasks.json    — machine-readable agent task list
+ *   harness/bla-update-tasks.md      — human-readable mirror
+ *
+ * Usage: node harness/track-bla.mjs [--bla-src /path/to/bla-src] [--offline]
+ * Exit:  0 = up to date (or advisory-only drift), 1 = behind a newer BLA
+ *        release or marker drift found — action required.
+ */
+import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { VALIDATED_FOR } from "../src/signatures.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, "..");
+const argv = process.argv.slice(2);
+const argIdx = argv.indexOf("--bla-src");
+const blaSrc = resolve(
+  argIdx > -1 ? argv[argIdx + 1] : process.env.BLA_SRC || join(repoRoot, "..", "bla-src"),
+);
+const offline = argv.includes("--offline");
+
+const VERSIONS_PATH = join(here, "bla-versions.json");
+const TASKS_JSON = join(here, "bla-update-tasks.json");
+const TASKS_MD = join(here, "bla-update-tasks.md");
+
+// ---------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------
+
+function semverCompare(a, b) {
+  const pa = String(a).split(".").map(Number);
+  const pb = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+function registryLatest() {
+  if (offline) return { ok: false, reason: "--offline" };
+  const r = spawnSync("npm", ["view", "bla-agents", "version"], { encoding: "utf8", timeout: 30_000 });
+  const v = (r.stdout || "").trim();
+  if (r.status !== 0 || !/^\d+\.\d+\.\d+/.test(v)) {
+    return { ok: false, reason: (r.stderr || "").trim().split("\n")[0] || "npm view failed" };
+  }
+  return { ok: true, version: v.split("\n")[0] };
+}
+
+function loadVersions() {
+  if (existsSync(VERSIONS_PATH)) {
+    try { return JSON.parse(readFileSync(VERSIONS_PATH, "utf8")); } catch { /* fall through */ }
+  }
+  return { latestKnown: VALIDATED_FOR.blaVersion, registryChecked: false };
+}
+
+/** Run sync-signatures.mjs and parse its NEW/GONE marker lists. */
+function markerDrift() {
+  if (!existsSync(join(blaSrc, "src"))) {
+    return { available: false, reason: `no BLA source at ${blaSrc}` };
+  }
+  const r = spawnSync(process.execPath, [join(here, "sync-signatures.mjs"), "--bla-src", blaSrc], {
+    encoding: "utf8", timeout: 120_000,
+  });
+  const out = (r.stdout || "") + (r.stderr || "");
+  const newM = [];
+  const goneM = [];
+  let section = null;
+  for (const line of out.split("\n")) {
+    if (/^NEW \(/.test(line)) { section = "new"; continue; }
+    if (/^GONE \(/.test(line)) { section = "gone"; continue; }
+    if (/^[A-Z]/.test(line) && line.trim()) section = null;
+    const m = line.match(/^\s+([+-])\s+(\S+)/);
+    if (m) {
+      if (m[1] === "+" && section === "new") newM.push(m[2]);
+      if (m[1] === "-" && section === "gone") goneM.push(m[2]);
+    }
+  }
+  return { available: true, new: [...new Set(newM)], gone: [...new Set(goneM)] };
+}
+
+/** BLA's shipped format shields vs unbla's known format matrix. */
+function formatDrift() {
+  const fmtDir = join(blaSrc, "src", "shields", "formats");
+  if (!existsSync(fmtDir)) return { available: false };
+  const blaFormats = readdirSync(fmtDir).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, ""));
+  // unbla dispatch matrix lives in src/strip.js + harness/hardrails.mjs
+  const stripJs = readFileSync(join(repoRoot, "src", "strip.js"), "utf8");
+  const hardrailsPath = join(here, "hardrails.mjs");
+  const hardrails = existsSync(hardrailsPath) ? readFileSync(hardrailsPath, "utf8") : "";
+  const unknown = blaFormats.filter((f) => !stripJs.includes(f) && !hardrails.includes(f));
+  return { available: true, blaFormats, unknown };
+}
+
+// ---------------------------------------------------------------------------
+// main
+// ---------------------------------------------------------------------------
+
+const validated = VALIDATED_FOR.blaVersion;
+const reg = registryLatest();
+const prev = loadVersions();
+
+let latest = prev.latestKnown || validated;
+if (reg.ok) latest = semverCompare(reg.version, latest) > 0 ? reg.version : latest;
+
+const behind = semverCompare(latest, validated) > 0;
+const drift = markerDrift();
+const fmt = formatDrift();
+
+const tasks = [];
+if (behind) {
+  tasks.push({
+    id: "confirm-new-release",
+    priority: 1,
+    action: `BLA ${latest} is published but unbla is validated for ${validated}. Update a BLA checkout (git -C ${blaSrc} pull && npm ci && npm run build in bla-src) and re-validate.`,
+  });
+}
+if (drift.available && drift.new.length) {
+  tasks.push({
+    id: "add-new-signatures",
+    priority: 1,
+    action: "Add signatures for NEW markers found in the BLA source (review each: decoy names, carrier markers, format markers, honey tables).",
+    markers: drift.new,
+    file: "src/signatures.js",
+  });
+}
+if (drift.available && drift.gone.length) {
+  tasks.push({
+    id: "review-gone-signatures",
+    priority: 2,
+    action: "Review GONE markers (renamed/removed upstream). Prune or keep with a note — do not prune blindly.",
+    markers: drift.gone,
+    file: "src/signatures.js",
+  });
+}
+if (fmt.available && fmt.unknown.length) {
+  tasks.push({
+    id: "cover-new-formats",
+    priority: 1,
+    action: "BLA ships format shields unbla does not know yet. Add dispatch + stripper (or an explicit binary report-only entry) and extend the hardrails format matrix.",
+    formats: fmt.unknown,
+    files: ["src/strip.js", "harness/hardrails.mjs"],
+  });
+}
+tasks.push({
+  id: "bump-validated-for",
+  priority: 2,
+  action: `After updating signatures/strippers, set VALIDATED_FOR.blaVersion in src/signatures.js to the re-validated BLA version (${latest}).`,
+  file: "src/signatures.js",
+});
+tasks.push({
+  id: "re-run-verification",
+  priority: 1,
+  action: "Full verification gate must pass before committing any BLA update.",
+  commands: ["npm test", "npm run harness", "npm run hardrails"],
+});
+
+const state = {
+  latestKnown: latest,
+  validatedFor: validated,
+  behind,
+  registryChecked: reg.ok,
+  registryNote: reg.ok ? null : reg.reason,
+  lastCheckedAt: new Date().toISOString(),
+  markerDrift: drift.available ? { new: drift.new.length, gone: drift.gone.length } : null,
+  formatDrift: fmt.available ? { unknown: fmt.unknown.length } : null,
+};
+writeFileSync(VERSIONS_PATH, JSON.stringify(state, null, 2) + "\n");
+writeFileSync(TASKS_JSON, JSON.stringify({ generatedAt: state.lastCheckedAt, ...state, tasks }, null, 2) + "\n");
+
+const md = [
+  "# BLA update task list",
+  "",
+  `Generated: ${state.lastCheckedAt}`,
+  `- latest bla-agents: **${latest}**${reg.ok ? "" : ` (registry unreachable: ${reg.reason}; using last known)`}`,
+  `- unbla validated for: **${validated}**`,
+  `- behind: **${behind ? "YES — update required" : "no"}**`,
+  `- marker drift: ${drift.available ? `${drift.new.length} new / ${drift.gone.length} gone` : "unavailable (no BLA source)"}`,
+  `- format drift: ${fmt.available ? (fmt.unknown.length ? fmt.unknown.join(", ") : "none") : "unavailable"}`,
+  "",
+  "## Tasks",
+  "",
+];
+for (const t of tasks) {
+  md.push(`### [P${t.priority}] ${t.id}`, "", t.action);
+  if (t.markers) md.push("", "Markers:", "", ...t.markers.map((m) => `- \`${m}\``));
+  if (t.formats) md.push("", "Formats:", "", ...t.formats.map((f) => `- \`${f}\``));
+  if (t.commands) md.push("", "Commands:", "", ...t.commands.map((c) => `- \` ${c}\``));
+  if (t.file) md.push("", `File: \`${t.file}\``);
+  md.push("");
+}
+writeFileSync(TASKS_MD, md.join("\n"));
+
+console.log(`latest bla-agents: ${latest}${reg.ok ? "" : ` (registry: ${reg.reason})`}`);
+console.log(`validated for:     ${validated}${behind ? "  ← BEHIND" : ""}`);
+console.log(`marker drift:      ${drift.available ? `${drift.new.length} new, ${drift.gone.length} gone` : "n/a"}`);
+console.log(`format drift:      ${fmt.available ? (fmt.unknown.length ? fmt.unknown.join(", ") : "none") : "n/a"}`);
+console.log(`tasks:             ${tasks.length} (written to harness/bla-update-tasks.{json,md})`);
+
+const requireAction = behind || (drift.available && (drift.new.length > 0 || drift.gone.length > 0)) || (fmt.available && fmt.unknown.length > 0);
+process.exit(requireAction ? 1 : 0);

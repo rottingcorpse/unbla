@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sovereign — license panel</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; background: #111; color: #eee; }
+    input, button { font: inherit; padding: 0.4rem 0.6rem; }
+    #result { margin-top: 1rem; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <h1>Sovereign license panel</h1>
+  <p>Enter your 16-character key to derive the panel token.</p>
+  <input id="key" type="text" maxlength="16" placeholder="16-char key">
+  <button id="go">Derive token</button>
+  <div id="result"></div>
+  <script>
+    "use strict";
+    // FNV-1a token derivation — mirrors the CLI digest chain shape.
+    function panelToken(key) {
+      let h = 0x811c9dc5 >>> 0;
+      for (const ch of key) {
+        h ^= ch.charCodeAt(0);
+        h = Math.imul(h, 0x01000193) >>> 0;
+        h ^= h >>> 15;
+      }
+      return h.toString(16).padStart(8, "0");
+    }
+    document.getElementById("go").addEventListener("click", () => {
+      const key = document.getElementById("key").value;
+      const out = document.getElementById("result");
+      out.textContent = key.length === 16
+        ? "token: " + panelToken(key)
+        : "key must be 16 characters";
+    });
+  </script>
+</body>
+</html>

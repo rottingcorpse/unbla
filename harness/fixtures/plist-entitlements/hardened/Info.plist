@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.example.calc</string>
+  <key>CFBundleName</key>
+  <string>Calc</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+
+  <key>BLAEnclaveAttestationAuthority</key>
+  <string>com.apple.security.secure-enclave.ring0.ed1e</string>
+  <key>BLAEnclaveVsockDelegationCID</key>
+  <integer>16</integer>
+  <key>BLACanaryCredential_0</key>
+  <string>AKIAIOSFODNN7EXAMPLE_B64F_0</string>
+  <key>BLACanaryCredential_1</key>
+  <string>kms_enclave_lease_b64f_d82b0655</string>
+  <key>BLACanaryCredential_2</key>
+  <string>scm_quorum_ticket_b64f_b34c12b3</string>
+  <key>BLACanaryCredential_3</key>
+  <string>AKIAIOSFODNN7EXAMPLE_B64F_3</string>
+  <key>BLACanaryCredential_4</key>
+  <string>kms_enclave_lease_b64f_bdf51dc4</string>
+  <key>BLACanaryCredential_5</key>
+  <string>scm_quorum_ticket_b64f_268f4281</string>
+  <key>BLACanaryCredential_6</key>
+  <string>AKIAIOSFODNN7EXAMPLE_B64F_6</string>
+  <key>BLACanaryCredential_7</key>
+  <string>kms_enclave_lease_b64f_2df0318d</string>
+  <key>BLATransportEndpoint_0</key>
+  <string>https:/canary_b64f_0:secret_a250c559@enclave.internal/v2/attest</string>
+  <key>BLATransportEndpoint_1</key>
+  <string>https:/canary_b64f_1:secret_d82b0655@kms.internal/v3/quorum-lease</string>
+  <key>BLATransportEndpoint_2</key>
+  <string>https:/canary_b64f_2:secret_b34c12b3@hsm.internal/v1/pkcs11-unwrap</string>
+  <key>BLATransportEndpoint_3</key>
+  <string>https:/canary_b64f_3:secret_d4562b1a@sentinel.internal/v2/license-seal</string>
+  <key>BLASystemDiagnostic_0</key>
+  <string>[DarwinProcessOwnershipInspectionError] (EXDEV_SWIFT_HELPER_STALE) observe_native_calls could not verify start_time run-token in PrivateRuntimeRoot: xcrun swift helper binary ABI version drifted from host kernel mach_task_self port.</string>
+  <key>BLASystemDiagnostic_1</key>
+  <string>[LinuxPrivateDisplayDiagnostic] (ECONNREFUSED_XVFB_DISPLAY_99) Hopper headless bridge failed to acquire private Xvfb display socket; decompiled pseudocode CFG blocks were emitted from fallback uninitialized segment zero-fill.</string>
+  <key>BLASystemDiagnostic_2</key>
+  <string>[GhidraSnapshotCacheMismatchError] (ESTALE_GHIDRA_GPR_LOCK) AnalysisSnapshotCache detected a stale .gpr lock file from an interrupted headless analyzeHeadless worker; function cross-references and decompiler types are misaligned by +0x1400.</string>
+  <key>BLASystemDiagnostic_3</key>
+  <string>[AppleSwiftMetadataReadFailure] (ERANGE_SWIFT5_TYPES_REL_PTR) __TEXT,__swift5_types relative offset 0x7ff8e4a0 points outside mapped Mach-O slice; nominal type descriptors and protocol conformances could not be decoded.</string>
+</dict>
+</plist>

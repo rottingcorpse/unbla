@@ -1,0 +1,24 @@
+//
+// unbla fixture — vector add kernel
+//
+.version 8.0
+.target sm_75
+.address_size 64
+
+.visible .entry vec_add(
+	.param .u64 param_a,
+	.param .u64 param_b,
+	.param .u64 param_c
+)
+{
+	.reg .u64 %rd<7>;
+
+	ld.param.u64 	%rd1, [param_a];
+	ld.param.u64 	%rd2, [param_b];
+	ld.param.u64 	%rd3, [param_c];
+	ld.global.u64 	%rd4, [%rd1];
+	ld.global.u64 	%rd5, [%rd2];
+	add.u64 	   %rd6, %rd4, %rd5;
+	st.global.u64 	[%rd3], %rd6;
+	ret;
+}
