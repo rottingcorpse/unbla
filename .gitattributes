@@ -1,0 +1,8 @@
+# Harness fixtures are DATA, not source: their integrity digests are baked in
+# at build time byte-exactly (self-seal, sidecar entanglement), so a checkout
+# must never transform them. Windows checkouts default to core.autocrlf=true,
+# which converts LF→CRLF and changes the fixture bytes — that alone trips the
+# hardened baseline's own integrity gate ("integrity binding mismatch") and
+# makes equivalence compare a crashing baseline against a running artifact.
+# -text disables any eol conversion for everything under harness/fixtures.
+harness/fixtures/** -text

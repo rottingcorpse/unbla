@@ -902,7 +902,14 @@ for (const name of fixtures) {
     record(name, "equivalence", "pass", "sealed (integrity binding rejects modification — honest outcome)");
     sealedCount++;
   } else {
-    record(name, "equivalence", "fail", `before exit=${before.status} after exit=${after.status}; stdout ${sameOut ? "same" : "DIFFERS"}`);
+    // Include truncated stdout snippets — a bare "stdout DIFFERS" is not
+    // diagnosable from CI logs alone (e.g. crashing baseline vs running
+    // artifact both exit 1 but print different things).
+    const snip = (s) => JSON.stringify((s || "").slice(0, 100));
+    const detail = sameOut
+      ? "same"
+      : `DIFFERS before=${snip(before.stdout)} after=${snip(after.stdout)}`;
+    record(name, "equivalence", "fail", `before exit=${before.status} after exit=${after.status}; stdout ${detail}`);
     failures++;
   }
 }

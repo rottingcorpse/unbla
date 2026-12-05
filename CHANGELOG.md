@@ -28,6 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gated script modified like a stripped artifact is rejected before the patch
   and runs after it).
 
+### Fixed
+
+- `.gitattributes` marks `harness/fixtures/**` as `-text`: checkouts on every
+  platform now preserve the byte-exact fixture bytes the baked-in integrity
+  digests were computed over. Windows checkouts default to `core.autocrlf=true`
+  (LF→CRLF), which changed the fixture bytes and tripped the hardened
+  baseline's own gate — equivalence then compared a crashing baseline against a
+  running stripped artifact. The equivalence fail message now carries truncated
+  stdout snippets, and a hardrail keeps the fixture eol protection in place.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

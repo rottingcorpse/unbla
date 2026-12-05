@@ -289,6 +289,16 @@ console.log("\n[7] docs + package");
     rail("CHANGELOG carries the 'information must be free' manifest", /information (must|should) be free/i.test(changelog));
   }
   rail("LICENSE exists", existsSync(join(repoRoot, "LICENSE")));
+  // Fixtures carry byte-exact baked-in digests (self-seal / sidecar
+  // entanglement): an eol-converting checkout (Windows autocrlf LF→CRLF)
+  // changes the bytes and trips the baseline's own integrity gate.
+  const gitattrPath = join(repoRoot, ".gitattributes");
+  const gitattr = existsSync(gitattrPath) ? readFileSync(gitattrPath, "utf8") : "";
+  rail(
+    ".gitattributes keeps harness/fixtures eol-stable (-text)",
+    /harness\/fixtures.*-text/.test(gitattr),
+    existsSync(gitattrPath) ? "fixture -text rule missing" : "no .gitattributes",
+  );
   const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
   rail("package version is semver", /^\d+\.\d+\.\d+/.test(pkg.version || ""), pkg.version);
   rail("package license is CC0-1.0 (maximum permissive)", pkg.license === "CC0-1.0", pkg.license);
