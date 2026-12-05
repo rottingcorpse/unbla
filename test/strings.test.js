@@ -16,7 +16,7 @@ import * as fsMod from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripJavaScript } from "../src/strippers/javascript.js";
+import { stripJavaScript, stripHtml } from "../src/strippers/javascript.js";
 
 const { existsSync, readFileSync, mkdtempSync } = fsMod;
 
@@ -196,6 +196,34 @@ describe("string-encryption — handcrafted stubs", () => {
     const res = stripJavaScript(src);
     assert.equal(res.text.includes("const x = 1;"), true);
     assert.equal(res.stats.stringStubsDecoded, 0);
+    assert.equal(res.residual, null);
+  });
+
+  test("TS/JSX sources with a stub report it as residual (fallback path)", () => {
+    // BLA's encryptStrings parses with TS+JSX plugins, so .ts/.tsx/.jsx files
+    // can carry the stub. unbla's plain-acorn parser cannot, so the fallback
+    // path runs — it must name the stub in the residual, never stay silent.
+    const { stub } = buildStub({ variant: 0 });
+    const src = `const n: number = 1;\n${stub}\nconst v = (decFn(0));\nconsole.log(n, v);\n`;
+    const res = stripJavaScript(src);
+    assert.equal(res.stats.fallback, true, "expected the fallback path (TS annotation)");
+    assert.ok(res.residual && /string-encryption stub present/.test(res.residual), "residual must name the stub");
+    assert.ok(res.text.includes("decFn(0)"), "call site must remain untouched");
+  });
+
+  test("HTML propagates the inline-script stub residual", () => {
+    const { stub } = buildStub({ variant: 0 });
+    const html = `<!doctype html>\n<html><body>\n<script>\nconst n: number = 1;\n${stub}\nconst v = (decFn(0));\nconsole.log(n, v);\n</script>\n</body></html>\n`;
+    const res = stripHtml(html);
+    assert.ok(res.residual && /string-encryption stub present/.test(res.residual), "HTML residual must propagate the stub report");
+  });
+
+  test("HTML inline script with a plain-JS stub is decoded", () => {
+    const { stub, strings } = buildStub({ variant: 0 });
+    const html = `<!doctype html>\n<html><body>\n<script>\n${stub}\nconst v = (decFn(0));\nconsole.log(v);\n</script>\n</body></html>\n`;
+    const res = stripHtml(html);
+    assert.ok(res.text.includes(JSON.stringify(strings[0])), "inline stub literal not restored");
+    assert.doesNotMatch(res.text, /_blaS=|_blaT=/, "inline stub remains");
     assert.equal(res.residual, null);
   });
 });

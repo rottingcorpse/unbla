@@ -1479,12 +1479,20 @@ function stripJavaScriptFallback(source) {
   }
   if (cuts.length) bump("decoy-corpus-fallback", cuts.length);
   text = text.replace(/\n{4,}/g, "\n\n\n");
+  // String-encryption stubs in unparseable sources (TS/JSX): decoding needs a
+  // JS parse, so we cannot restore the literals — but we must not stay quiet
+  // about the stub either. BLA's encryptStrings parses with TS+JSX plugins,
+  // so .ts/.tsx/.jsx files can carry the stub (single-file mode).
+  let residual = "source not parseable as plain JS (TypeScript/JSX or malformed) — only comment and corpus regexes applied; woven decoys may remain";
+  if (/\bvar\s+_blaS\s*=/.test(text) && /\bvar\s+_blaT\s*=/.test(text)) {
+    residual += "; BLA string-encryption stub present — encoded literals remain (decode requires a plain-JS parse)";
+  }
   return {
     text,
     removed,
     stats: { fallback: true },
     confidence: "low",
-    residual: "source not parseable as plain JS (TypeScript/JSX or malformed) — only comment and corpus regexes applied; woven decoys may remain",
+    residual,
   };
 }
 
@@ -1692,10 +1700,14 @@ export function stripHtml(source, opts = {}) {
 
   // Splice stripped scripts back, right-to-left so offsets stay valid.
   let scriptsStripped = 0;
+  const scriptResiduals = [];
   for (let i = blocks.length - 1; i >= 0; i--) {
     const b = blocks[i];
     const innerSrc = text.slice(b.start, b.end);
     const res = stripJavaScript(innerSrc, { filename: "<inline-script>", resolve: !!opts.resolve });
+    // Residuals propagate even when the script text is unchanged (e.g. an
+    // unparseable TS/JSX script carrying a string stub must be reported).
+    if (res.residual) scriptResiduals.push(res.residual);
     if (res.text !== innerSrc) {
       text = text.slice(0, b.start) + res.text + text.slice(b.end);
       scriptsStripped++;
@@ -1714,6 +1726,7 @@ export function stripHtml(source, opts = {}) {
   if (/_interlockSafetyCorpus|_initRuntimeContextService/.test(text)) {
     residualParts.push("BLA decoy wiring remains in inline script(s)");
   }
+  for (const r of scriptResiduals) residualParts.push(r);
   return {
     text,
     removed,

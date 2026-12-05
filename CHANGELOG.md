@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-05
+
+### Fixed
+
+- **Honest residuals for unparseable sources.** BLA's `encryptStrings` parses
+  with TypeScript + JSX plugins, so `.ts`/`.tsx`/`.jsx` files can carry the
+  string-encryption stub (single-file mode). unbla's plain-acorn parser
+  cannot parse those, so the fallback stripper runs — it now names the stub
+  in the residual instead of staying silent, and `stripHtml` propagates
+  inline-script residuals (previously dropped) so the report reaches the CLI
+  and MCP output.
+
+### Added
+
+- Three tests: TS fallback residual names the stub, HTML propagates the
+  inline-script stub residual, HTML plain-JS inline stub decodes.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added
@@ -89,7 +106,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.3.1
 [0.3.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.3.0
 [0.2.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.2.0
 [0.1.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.1.0
