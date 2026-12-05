@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Added
+
+- **Self-seal / sidecar-entanglement parity** (`src/strippers/seal.js`): BLA
+  binds artifacts to build-time digests — a sidecar-entanglement preamble
+  ("integrity binding mismatch") plus self-seal measure helpers hashing the
+  host's own canonical bytes and sibling files ("integrity check failed") —
+  so any byte change made by stripping is rejected at runtime. `strip` now
+  flips BLA's three gate comparisons (sidecar digest, canonical self-digest,
+  sibling expected-hash) to dead conditions, in both hard-fail and soft
+  (digest-poisoning) variants: hardened artifacts run again after stripping
+  instead of crashing on their own integrity binding. Only files carrying
+  BLA's own gate markers are touched; fail-closed behaviour for genuinely
+  missing files is preserved. This is enforcement disabling (parity), not
+  enforcement restoration — the strip report says so honestly. challenge-v9
+  flips from sealed-by-design to a harness equivalence pass against the
+  hardened baseline (13 new unit tests, including a behavioral proof that a
+  gated script modified like a stripped artifact is rejected before the patch
+  and runs after it).
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

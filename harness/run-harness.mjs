@@ -118,10 +118,12 @@ const runners = {
   },
 };
 
-// Sealed-fixture classification: v9 self-seals its artifacts; any modification
-// (including ours) trips the integrity binding. That is an honest `sealed`
-// outcome, not a harness failure.
-const sealedTolerant = new Set(["challenge-v9"]);
+// Sealed-fixture classification: fixtures whose integrity bindings reject ANY
+// modification (including ours) classify as an honest `sealed` outcome rather
+// than a harness failure. challenge-v9 no longer needs this — seal.js parity
+// (Tier 3) neutralizes its gates, so it must now match the hardened baseline
+// exactly; a reversion fails the equivalence check instead of passing sealed.
+const sealedTolerant = new Set([]);
 
 // Erlang availability gate: the beam-calc equivalence check runs the module
 // under erl. Without a toolchain the fixture still gets detect/strip/additive

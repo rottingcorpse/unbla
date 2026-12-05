@@ -22,7 +22,7 @@ BLA appends decoys; original bytes stay intact. Remove the appendage.
 
 Neutralize gates so artifacts run. No re-signing, no seed brute force.
 
-- [ ] Self-seal parity (flips challenge-v9 sealed → recovered)
+- [x] Self-seal parity — v0.7.0: flip BLA's integrity-gate comparisons (sidecar-entanglement preamble + self-seal measure helpers); challenge-v9 sealed → recovered
 - [ ] Manifest ed25519 verify call-path
 - [ ] Sidecar entanglement fail-closed
 - [ ] Electron fuses

@@ -26,6 +26,7 @@ import { stripUf2 } from "./strippers/uf2.js";
 import { stripPcap } from "./strippers/pcap.js";
 import { stripBinaryReport } from "./strippers/binary.js";
 import { stripNative } from "./strippers/native.js";
+import { neutralizeIntegrityGates } from "./strippers/seal.js";
 import { FILE_MARKERS } from "./signatures.js";
 
 const SIDECAR_PATH_RE = [
@@ -152,12 +153,27 @@ export function stripTarget(target, opts = {}) {
         case "javascript":
         case "typescript": {
           result = stripJavaScript(buf.toString("utf8"), { filename: full, resolve: !!opts.resolve });
+          // Tier 3: self-seal / sidecar-entanglement parity — flip BLA's
+          // integrity-gate comparisons so the stripped artifact runs instead
+          // of being rejected by its own build-time digest binding.
+          const seal = neutralizeIntegrityGates(result.text);
+          if (seal.patches > 0) {
+            result.text = seal.text;
+            result.residual = [result.residual, seal.residual].filter(Boolean).join("; ");
+            result.removed = [...(result.removed || []), { kind: "integrity-gate-neutralized", count: seal.patches }];
+          }
           writeFileSync(destPath, result.text, "utf8");
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }
         case "html": {
           result = stripHtml(buf.toString("utf8"), { filename: full, resolve: !!opts.resolve });
+          const seal = neutralizeIntegrityGates(result.text);
+          if (seal.patches > 0) {
+            result.text = seal.text;
+            result.residual = [result.residual, seal.residual].filter(Boolean).join("; ");
+            result.removed = [...(result.removed || []), { kind: "integrity-gate-neutralized", count: seal.patches }];
+          }
           writeFileSync(destPath, result.text, "utf8");
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
