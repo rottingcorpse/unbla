@@ -8,6 +8,12 @@
  *     a salt, compares against the embedded `__expected` hex, and throws
  *     "integrity binding mismatch" (hard mode) or flips the entangled binding
  *     (soft mode);
+ *   - Python sidecar-entanglement preamble: the same strip⇒fail binding for
+ *     `.py` entries (`_sc_hex_<tag> != _sc_expected_<tag>` → RuntimeError
+ *     "integrity binding mismatch"; hard raise or soft fold). The optional
+ *     `.pyc` loader-hook family is deliberately NOT flipped: unbla passes
+ *     `.pyc` bytes through unchanged, so that binding still measures valid
+ *     bytes after stripping;
  *   - self-seal measure helpers: hash the host's own canonical bytes (every
  *     occurrence of the embedded `selfExpected` literal zeroed) and each
  *     sibling against an embedded `expected` map, throwing "integrity check
@@ -51,6 +57,12 @@ const SELF_DIGEST_CMP_RE =
 const SIBLING_CMP_RE =
   /if\s*\(\s*expected\[\s*spKey\s*\]\s*&&\s*expected\[\s*spKey\s*\]\s*!==\s*sibHex\s*\)/g;
 
+// 4. Python sidecar-entanglement preamble comparison (hard raise / soft fold
+//    share this condition; `_sc_hex_`/`_sc_expected_` + tag are BLA-emitted
+//    names). `if False:` keeps the indented body as a dead block — valid
+//    Python, leading indentation untouched.
+const PY_SIDECAR_CMP_RE = /if\s+_sc_hex_\w+\s*!=\s*_sc_expected_\w+\s*:/g;
+
 /**
  * Neutralize BLA integrity gates in JS/HTML source text.
  *
@@ -64,7 +76,7 @@ export function neutralizeIntegrityGates(source) {
     return { text: source, patches: 0, residual: null };
   }
   let text = source;
-  const counts = { sidecar: 0, selfDigest: 0, sibling: 0 };
+  const counts = { sidecar: 0, selfDigest: 0, sibling: 0, python: 0 };
   text = text.replace(SIDECAR_CMP_RE, () => {
     counts.sidecar++;
     return "if (false)";
@@ -77,7 +89,11 @@ export function neutralizeIntegrityGates(source) {
     counts.sibling++;
     return "if (false)";
   });
-  const total = counts.sidecar + counts.selfDigest + counts.sibling;
+  text = text.replace(PY_SIDECAR_CMP_RE, () => {
+    counts.python++;
+    return "if False:";
+  });
+  const total = counts.sidecar + counts.selfDigest + counts.sibling + counts.python;
   if (total === 0) {
     return { text: source, patches: 0, residual: null };
   }
@@ -88,6 +104,7 @@ export function neutralizeIntegrityGates(source) {
       `${total} integrity-gate comparison(s) neutralized — self-seal parity: ` +
       `stripped bytes cannot match build-time digests, so the gates no longer ` +
       `reject the modified artifact (sidecar=${counts.sidecar}, ` +
-      `self-digest=${counts.selfDigest}, sibling=${counts.sibling})`,
+      `self-digest=${counts.selfDigest}, sibling=${counts.sibling}, ` +
+      `python=${counts.python})`,
   };
 }

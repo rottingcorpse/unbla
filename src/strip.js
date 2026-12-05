@@ -183,6 +183,16 @@ export function stripTarget(target, opts = {}) {
         }
         case "python": {
           result = stripPython(buf.toString("utf8"), { filename: full });
+          // Tier 3: sidecar-entanglement fail-closed parity — BLA binds .py
+          // entries to build-time sibling digests and fail-closes with
+          // "integrity binding mismatch"; flip the gate comparison like the
+          // JS families so the stripped module imports again.
+          const seal = neutralizeIntegrityGates(result.text);
+          if (seal.patches > 0) {
+            result.text = seal.text;
+            result.residual = [result.residual, seal.residual].filter(Boolean).join("; ");
+            result.removed = [...(result.removed || []), { kind: "integrity-gate-neutralized", count: seal.patches }];
+          }
           writeFileSync(destPath, result.text, "utf8");
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;

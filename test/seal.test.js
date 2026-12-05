@@ -282,3 +282,157 @@ console.log(key === "correct" ? "UNLOCKED" : "DENIED");
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Python sidecar entanglement (Tier 3: fail-closed parity)
+// ---------------------------------------------------------------------------
+
+// Faithful to BLA 3.8.0's generateSidecarPythonPreamble output (identifier
+// tag = first 8 hex chars of the expected digest). The hashlib-selection
+// cascade is simplified to plain sha256 — same digest, gate shape verbatim.
+function pyPreamble(tag, expectedHex, opts = {}) {
+  const soft = opts.soft === true;
+  const seed = opts.seed ?? "scn1-0123456789abcdef0123456789abcdef";
+  const tail = soft
+    ? `except _sc_bi_${tag}.Exception as _sc_err_${tag}:\n    _verify_sibling_digest_${tag} = 0`
+    : [
+        `except _sc_bi_${tag}.Exception as _sc_err_${tag}:`,
+        `    if _sc_bi_${tag}.isinstance(_sc_err_${tag}, _sc_bi_${tag}.RuntimeError) and _sc_bi_${tag}.str(_sc_err_${tag}) == "integrity binding mismatch":`,
+        `        raise`,
+        `    raise _sc_bi_${tag}.RuntimeError("integrity binding mismatch") from None`,
+      ].join("\n");
+  return [
+    `import builtins as _sc_bi_${tag}`,
+    `import hashlib as _sc_hashlib_${tag}`,
+    `import pathlib as _sc_pathlib_${tag}`,
+    `_verify_sibling_digest_${tag} = 0`,
+    `try:`,
+    `    _sc_expected_${tag} = "${expectedHex}"`,
+    `    _sc_sha256_${tag} = _sc_hashlib_${tag}.sha256`,
+    `    _sc_h_${tag} = _sc_sha256_${tag}()`,
+    `    _sc_entry_label_${tag} = "mini.py"`,
+    `    _sc_h_${tag}.update(_sc_entry_label_${tag}.encode("utf-8"))`,
+    `    _sc_h_${tag}.update(b"\\x00")`,
+    `    _sc_sidecars_${tag} = ["side.bin"]`,
+    `    _sc_base_${tag} = _sc_pathlib_${tag}.Path(__file__).resolve().parent`,
+    `    for _sc_sp_${tag} in _sc_sidecars_${tag}:`,
+    `        _sc_h_${tag}.update(_sc_sp_${tag}.encode("utf-8"))`,
+    `        _sc_h_${tag}.update(b"\\x00")`,
+    `        _sc_sp_path_${tag} = _sc_pathlib_${tag}.Path(_sc_sp_${tag})`,
+    `        if not _sc_sp_path_${tag}.is_absolute():`,
+    `            _sc_sp_path_${tag} = _sc_base_${tag} / _sc_sp_${tag}`,
+    `        try:`,
+    `            _sc_h_${tag}.update(_sc_sp_path_${tag}.read_bytes())`,
+    `        except _sc_bi_${tag}.Exception:`,
+    `            raise _sc_bi_${tag}.RuntimeError("integrity binding mismatch") from None`,
+    `        _sc_h_${tag}.update(b"\\x00")`,
+    `    _sc_h_${tag}.update(${JSON.stringify(seed)}.encode("utf-8"))`,
+    `    _sc_hex_${tag} = _sc_h_${tag}.hexdigest()`,
+    `    _verify_sibling_digest_${tag} = _sc_bi_${tag}.int(_sc_hex_${tag}[:8], 16) & 0xffffffff`,
+    `    if _sc_hex_${tag} != _sc_expected_${tag}:`,
+    soft
+      ? `        _verify_sibling_digest_${tag} = (_verify_sibling_digest_${tag} ^ 0xffffffff) & 0xffffffff`
+      : `        raise _sc_bi_${tag}.RuntimeError("integrity binding mismatch")`,
+    tail,
+  ].join("\n");
+}
+
+describe("seal parity — Python sidecar entanglement", () => {
+  const SEED = "scn1-unit-test-seed";
+  const EXPECTED = createHash("sha256")
+    .update(Buffer.concat([Buffer.from("mini.py\0side.bin\0", "utf8"), Buffer.from("x"), Buffer.from("\0" + SEED, "utf8")]))
+    .digest("hex");
+  const TAG = EXPECTED.slice(0, 8);
+
+  test("hard mode: comparison flipped to dead branch, raise body intact", () => {
+    const src = pyPreamble(TAG, EXPECTED, { seed: SEED }) + '\nprint("OK")\n';
+    const r = neutralizeIntegrityGates(src);
+    // exactly 1: the JS families must not cross-match Python syntax
+    assert.equal(r.patches, 1);
+    assert.match(r.text, /if False:/);
+    assert.doesNotMatch(r.text, /_sc_hex_\w+ != _sc_expected_\w+/);
+    // dead block preserved with indentation (valid Python)
+    assert.match(r.text, /if False:\n {8}raise _sc_bi_\w+\.RuntimeError\("integrity binding mismatch"\)/);
+    assert.match(r.residual, /python=1/);
+  });
+
+  test("soft mode: fold comparison flipped, fold body intact", () => {
+    const src = pyPreamble(TAG, EXPECTED, { seed: SEED, soft: true });
+    const r = neutralizeIntegrityGates(src);
+    assert.equal(r.patches, 1);
+    assert.doesNotMatch(r.text, /_sc_hex_\w+ != _sc_expected_\w+/);
+    assert.match(r.text, /\^ 0xffffffff/); // fold body now dead code
+    assert.match(r.text, /_verify_sibling_digest_\w+ = 0$/m); // outer soft fallback intact
+  });
+
+  test("python source without BLA gate markers passes through", () => {
+    const src = 'if _sc_hex_aabbccdd != _sc_expected_aabbccdd:\n    pass\n';
+    const r = neutralizeIntegrityGates(src);
+    assert.equal(r.patches, 0);
+    assert.equal(r.text, src);
+  });
+
+  test("python flip is idempotent", () => {
+    const src = pyPreamble(TAG, EXPECTED, { seed: SEED });
+    const once = neutralizeIntegrityGates(src);
+    assert.equal(once.patches, 1);
+    const twice = neutralizeIntegrityGates(once.text);
+    assert.equal(twice.patches, 0);
+    assert.equal(twice.text, once.text);
+  });
+});
+
+describe("seal parity — Python behavioral proof", () => {
+  const PY = (() => {
+    for (const exe of ["python3", "python"]) {
+      try {
+        const r = spawnSync(exe, ["--version"], { encoding: "utf8", timeout: 10_000 });
+        if (r.status === 0) return exe;
+      } catch { /* not on PATH */ }
+    }
+    return null;
+  })();
+
+  test("intact gate passes; modified sibling is rejected; parity patch restores it", { skip: !PY }, () => {
+    const dir = mkdtempSync(join(tmpdir(), "unbla-seal-py-"));
+    try {
+      const seed = "scn1-behavioral-test";
+      const sideBytes = Buffer.from("original sidecar bytes\n");
+      const preimage = Buffer.concat([
+        Buffer.from("mini.py\0side.bin\0", "utf8"),
+        sideBytes,
+        Buffer.from("\0" + seed, "utf8"),
+      ]);
+      const expectedHex = createHash("sha256").update(preimage).digest("hex");
+      const tag = expectedHex.slice(0, 8);
+      const app =
+        pyPreamble(tag, expectedHex, { seed }) +
+        '\nimport sys\nprint("UNLOCKED" if len(sys.argv) > 2 and sys.argv[2] == "correct" else "DENIED")\n';
+      writeFileSync(join(dir, "mini.py"), app);
+      writeFileSync(join(dir, "side.bin"), sideBytes);
+
+      const run = () => spawnSync(PY, [join(dir, "mini.py"), "wrong-key"], { encoding: "utf8", timeout: 30_000 });
+
+      // 1. intact artifact: gate passes, wrong key → DENIED, exit 0
+      let r = run();
+      assert.equal(r.status, 0, `intact run failed: ${r.stderr}`);
+      assert.equal(r.stdout.trim(), "DENIED");
+
+      // 2. simulate stripping: sibling bytes change → gate fail-closes
+      writeFileSync(join(dir, "side.bin"), Buffer.from("STRIPPED sidecar bytes\n"));
+      r = run();
+      assert.notEqual(r.status, 0, "modified artifact must be rejected by the gate");
+      assert.match(r.stderr, /integrity binding mismatch/);
+
+      // 3. parity patch: gate no longer rejects the modified artifact
+      const patched = neutralizeIntegrityGates(readFileSync(join(dir, "mini.py"), "utf8"));
+      assert.equal(patched.patches, 1);
+      writeFileSync(join(dir, "mini.py"), patched.text);
+      r = run();
+      assert.equal(r.status, 0, `parity run failed: ${r.stderr}`);
+      assert.equal(r.stdout.trim(), "DENIED");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

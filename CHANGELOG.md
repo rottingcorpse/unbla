@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-06
+
+### Fixed
+
+- **Python sidecar-entanglement fail-closed artifacts now survive `strip`.**
+  BLA binds `.py` entries to build-time sibling digests
+  (`generateSidecarPythonPreamble`) and fail-closes with `RuntimeError:
+  integrity binding mismatch` when the binding breaks — but `strip` wired the
+  seal neutralizer only into the JavaScript/TypeScript path, so a stripped,
+  entangled Python artifact crashed on import. `strip` now runs
+  `neutralizeIntegrityGates` on Python sources too; the comparison
+  `if _sc_hex_<tag> != _sc_expected_<tag>:` flips to `if False:` (hard raise
+  and soft-fold variants share the condition), leaving the indented body as a
+  dead block. The optional `.pyc` loader-hook family is deliberately not
+  flipped: unbla passes `.pyc` bytes through unchanged, so that binding still
+  measures valid bytes. Ground-truthed against a real BLA 3.8.0
+  `--sidecar-entangle` run; behavioral proof covers intact-pass →
+  modified-reject → parity-restored.
+
 ## [0.7.2] - 2026-12-06
 
 ### Removed
