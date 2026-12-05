@@ -78,6 +78,15 @@ for (const name of readdirSync(fixturesRoot).sort()) {
 const runners = {
   "js-toyapp": (tree) => runNode(join(tree, "dist", "index.js"), [], { cwd: tree }),
 
+  // js-stringenc: BLA's string encryption is TRANSFORMATIVE (literals are
+  // replaced by decoder calls), and unbla's Phase S restores them — so the
+  // honest baseline is the CLEAN tree: the stripped app must behave exactly
+  // like the pre-BLA source.
+  "js-stringenc": Object.assign(
+    (tree) => runNode(join(tree, "license.cjs"), [], { cwd: tree }),
+    { baseline: "clean" },
+  ),
+
   "challenge-v6": (tree) => {
     const dir = unpackDir("v6");
     // vault.cjs expects core.wasm (+ panel.html) beside it

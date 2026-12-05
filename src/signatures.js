@@ -155,6 +155,13 @@ export const CONTENT_SIGNATURES = [
   // ---- runtime self-seal ----
   { id: "rt.self-seal", weight: 5, kind: "string", value: "self-seal-not-enabled", cat: "runtime", note: "BLA self-seal runtime marker" },
   { id: "rt.sidecar-decoy", weight: 5, kind: "string", value: "sidecar-decoy", cat: "runtime", note: "BLA sidecar decoy" },
+  // ---- BLA string encryption (encrypt-strings.ts: _blaS/_blaT runtime stub) ----
+  // BLA's own idempotency check is `source.includes("var _blaS=") &&
+  // source.includes("var _blaT=")` — the pair regex mirrors that shape.
+  // Word-bounded `var\s+_blaS=` cannot hit `__blaSidecarDigest` (v9 sidecar).
+  { id: "id.bla-string-stub-pair", weight: 9, kind: "regex", value: "\\bvar\\s+_blaS\\s*=\\s*[\\w$]+\\s*;\\s*var\\s+_blaT\\s*=", cat: "runtime", note: "BLA string-encryption decoder stub (_blaS/_blaT alias pair)" },
+  { id: "id.bla-string-stub-s", weight: 5, kind: "regex", value: "\\bvar\\s+_blaS\\s*=", cat: "runtime", note: "BLA string-encryption decoder alias (_blaS)" },
+  { id: "id.bla-string-stub-t", weight: 5, kind: "regex", value: "\\bvar\\s+_blaT\\s*=", cat: "runtime", note: "BLA string-encryption table alias (_blaT)" },
   // ---- format: EVM bytecode (Solidity metadata trailer) ----
   { id: "fmt.evm-shield", weight: 7, kind: "string", value: "[BLA-EVM-SHIELD]", cat: "format:evm", note: "BLA EVM shield marker in metadata trailer" },
   { id: "fmt.evm-canary-field", weight: 6, kind: "string", value: "bla_evm_canary", cat: "format:evm", note: "BLA EVM canary metadata field" },

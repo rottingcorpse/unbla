@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>unbla fixture panel</title>
+</head>
+<body>
+  <div id="out">pending</div>
+  <script>
+    'use strict';
+var catalogFrameTableFrozenBridgeRef581hq=["104,161,211,176,82,91,58,221,53,211,57,220,50,177,246,142,130,140,165,206,57,220,103,144,53,157,120,250,226,91,39,152,6,91,26,192,50,95,180".split(",").map(Number),"21,163,242,252,136,207,114,104,234,165,91,255,30,47,137,236,182,197,216,111,102,51,8,179,40,105,10,131,101,146,102,243".split(",").map(Number)];var sessionKeyMaskTokenForFrozenVm7="170,100,31,127,161,230,155,103,18,236,50,213,141,69,98,8,241,248,219,197,45,204,159,99,3,165,76,140,189,12,109,172,219,209,110,166,174,197,49,182,94,101,163,110,214,124,64,197,236,186,179,55,201,229,27,61,8,106,205,13,98,159,175,25".split(",").map(Number);function resolveBundleSlotMutableManifestV9rdu(i){var e=catalogFrameTableFrozenBridgeRef581hq[i],k=sessionKeyMaskTokenForFrozenVm7,kl=k.length,o=new Uint8Array(e.length);for(var j=0;j<e.length;j++){var kb=k[(j+i*207)%kl],ks=k[(i*53+(j>>2))%kl];o[j]=(e[j]^(kb^((ks+i*72+j*7)&255)))&255;}return typeof Buffer!=="undefined"?Buffer.from(o).toString("utf8"):(typeof TextDecoder!=="undefined"?new TextDecoder().decode(o):String.fromCharCode.apply(null,Array.from(o)));}var _blaS=resolveBundleSlotMutableManifestV9rdu;var _blaT=catalogFrameTableFrozenBridgeRef581hq;
+
+    var PANEL_URL = (resolveBundleSlotMutableManifestV9rdu(0));
+    var PANEL_TOKEN = (resolveBundleSlotMutableManifestV9rdu(1));
+    document.getElementById("out").textContent = PANEL_URL + " token:" + PANEL_TOKEN.length;
+  </script>
+</body>
+</html>

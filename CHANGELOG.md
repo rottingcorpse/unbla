@@ -1,0 +1,95 @@
+# Changelog
+
+All notable changes to unbla are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.3.0] - 2026-12-05
+
+### Added
+
+- **String-encryption decoding (Phase S)** — unbla now *restores* BLA's
+  XOR string encryption instead of leaving it as a residual. BLA's
+  `encrypt-strings` emits the complete key material next to the code (the
+  encoded table, the keystream itself, and the decoder function with
+  seed-derived constants), so decryption is a pure data transformation:
+  unbla re-implements BLA's own `entryPadByte` arithmetic, recognizes both
+  decoder shapes (inline and temp-for-pad), replaces every decoder call
+  site with the original plaintext literal, and excises the
+  `_blaS`/`_blaT` stub. No target code is executed. Hardened files come
+  back behaving — and reading — like the pre-BLA source.
+- Three detection signatures for the string-encryption stub
+  (`id.bla-string-stub-pair`, `id.bla-string-stub-s`,
+  `id.bla-string-stub-t`) — BLA's own idempotency markers, now visible to
+  `unbla detect`.
+- `js-stringenc` fixture family: genuine bla-agents 3.8.0 `encryptStrings`
+  output (seed `unbla-strfix-seed-1`) covering both decoder variants, a
+  deduplicated literal with two call sites, an inline-script HTML stub,
+  and below-threshold literals that must stay untouched. Harness verifies
+  clean/hardened/stripped behavioral equivalence plus literal restoration.
+- `CHANGELOG.md` (this file).
+- README: Donations section with a cryptographically verified Monero
+  subaddress (mainnet, tag 42).
+
+### Changed
+
+- README: the historical note is replaced by a short manifest —
+  information must be free — and a hardrail now enforces that no such
+  narrative ships in the docs.
+- Packaging: `files` whitelist in package.json — `npm pack` drops from
+  ~38 MB (fixtures included) to ~64 kB / 24 files.
+
+### Fixed
+
+- Code-review pass (all findings fixed): invalid regex signatures now
+  throw at compile time instead of being silently skipped; `strip` reports
+  copy failures in `report.errors` instead of dropping files; each file is
+  read once (single buffer to detect + strip); `readHead` reads 16 bytes
+  instead of slurping; dead API surface removed (`deep` option,
+  `onProgress` hook); MCP server version read from package.json and
+  `initialize` echoes the client's `protocolVersion` per spec; directory
+  symlinks recorded as skipped instead of leaking as read errors.
+
+## [0.2.0] - 2026-12-05
+
+### Added
+
+- BEAM stripper: decoy IFF chunks (prefix-identified), atom trim + padding
+  recompute; verified byte-identical to clean via Erlang.
+- EVM, PTX, and plist (Info entitlements) strippers.
+- Phase R coupled-decode resolution (`--resolve`, opt-in node:vm sandbox):
+  evaluates BLA's seeded decoder chains in a sandbox and restores the
+  original literals.
+- Recursive pure-expression DCE (Object.freeze / typed arrays / pure data
+  methods), carrier-IIFE escape hatch, confinement pass no longer seeded by
+  removed statements.
+- ASAR stripper: BLA-injected decoy bridge drop (path + export surface
+  fingerprint), resolve pass-through.
+- MCP server (`unbla-mcp`): detect/strip tools over stdio.
+- `--resolve` CLI flag.
+- License: CC0-1.0 (maximum permissive).
+
+## [0.1.0] - 2026-12-05
+
+### Added
+
+- Initial release: detect + strip BLA anti-RE protection.
+- Detector: data-driven signature DB (74 signatures), content sniffing for
+  JS/TS/HTML/Python/pyc/SQLite/WASM/ASAR/GGUF/safetensors/ELF/PE/Mach-O/DEX/
+  BEAM/EVM/PTX/UF2/pcap; verdicts clean/suspected/likely/confirmed; exit 2
+  on detection (CI gate).
+- Strippers (reversible additive layers only, honest residual reports):
+  JS/HTML deception-wiring removal → reachability DCE → comment/sourcemap
+  strip; Python decoy blocks; SQLite honey tables/trap columns; WASM custom
+  sections; sourcemap honey sourceRoots; safetensors/GGUF decoy metadata;
+  ASAR repack; compiled binaries report-only (copy-through).
+- Harness: fully automated fixture generation from a BLA checkout and a
+  detect → strip → functional-equivalence matrix with give-up/blocker proof.
+
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.3.0
+[0.2.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.2.0
+[0.1.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.1.0

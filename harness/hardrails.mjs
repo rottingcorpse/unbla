@@ -282,6 +282,12 @@ console.log("\n[7] docs + package");
     rail("README carries the 'information must be free' manifest", /information (must|should) be free/i.test(readme));
     rail("README mentions MCP", /MCP/i.test(readme));
   }
+  const changelogPath = join(repoRoot, "CHANGELOG.md");
+  if (existsSync(changelogPath)) {
+    const changelog = readFileSync(changelogPath, "utf8");
+    rail("CHANGELOG keeps the manifest implicit (no literal job-loss narrative)", !/vendetta|lost (my|the|his) job|job over|spite/i.test(changelog));
+    rail("CHANGELOG carries the 'information must be free' manifest", /information (must|should) be free/i.test(changelog));
+  }
   rail("LICENSE exists", existsSync(join(repoRoot, "LICENSE")));
   const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
   rail("package version is semver", /^\d+\.\d+\.\d+/.test(pkg.version || ""), pkg.version);

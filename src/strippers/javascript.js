@@ -453,6 +453,393 @@ function analyzeLocalFn(name, body, localNames, visited = new Set(), acc = { roo
   return acc;
 }
 
+// ---------------- Phase S: BLA string-encryption decode ----------------
+//
+// BLA's encrypt-strings swaps sensitive literals for calls to a seeded XOR
+// decoder — and EMITS the whole key material next to the code, because the
+// hardened program must self-decrypt at runtime: the encoded table, the
+// keystream itself as CSV literals, and the decoder function with its
+// seed-derived mix constants (s1, s2, a, b) in one of two arithmetically
+// equivalent shapes (inline / temp-for-pad).
+//
+// The "key" is therefore inside the file, and decryption is a pure data
+// transformation: we re-implement BLA's own entryPadByte arithmetic
+// (string-decoder-stub.ts) and restore every original literal at its call
+// site. NO target code is executed. The stub then has no readers and is
+// excised, so the file reads — and behaves — like the pre-BLA source.
+//
+// Recognition is structural, ported from BLA's own decoderFunctionPatterns:
+// the decoder body must match the emitter's template (constants wildcoded).
+// Anything else is left untouched and reported, never guessed.
+
+const STRING_CSV_RE = /^\d+(?:,\d+)*$/;
+
+// BLA's sentinel constants for shape recognition (string-decoder-stub.ts
+// MIX_SENTINELS) — never collide with the decoder's own literals (2, 255).
+const MIX_SENTINELS = { s1: 811111, s2: 822222, a: 833333, b: 844444 };
+
+function escapeRegExpStr(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Render BLA's decoder template with sentinel constants (port of renderDecoderFunction). */
+function renderDecoderTemplate(variant, names) {
+  const { fnName, tableName, ksName } = names;
+  const { s1, s2, a, b } = MIX_SENTINELS;
+  if (variant === 1) {
+    // Temp-for-pad shape: salt read before base, reassociated additive group.
+    return (
+      `function ${fnName}(i){` +
+      `var r=${tableName}[i],m=${ksName},ml=m.length,p=new Uint8Array(r.length);` +
+      `for(var t=0;t<r.length;t++){` +
+      `var s=m[(i*${s2}+(t>>2))%ml],c=m[(t+i*${s1})%ml];` +
+      `var g=((i*${a}+s+t*${b})&255)^c;` +
+      `p[t]=(g^r[t])&255;` +
+      `}` +
+      `return typeof Buffer!=="undefined"?Buffer.from(p).toString("utf8"):` +
+      `(typeof TextDecoder!=="undefined"?new TextDecoder().decode(p):` +
+      `String.fromCharCode.apply(null,Array.from(p)));` +
+      `}`
+    );
+  }
+  // Inline shape (historical layout).
+  return (
+    `function ${fnName}(i){` +
+    `var e=${tableName}[i],k=${ksName},kl=k.length,o=new Uint8Array(e.length);` +
+    `for(var j=0;j<e.length;j++){` +
+    `var kb=k[(j+i*${s1})%kl],ks=k[(i*${s2}+(j>>2))%kl];` +
+    `o[j]=(e[j]^(kb^((ks+i*${a}+j*${b})&255)))&255;` +
+    `}` +
+    `return typeof Buffer!=="undefined"?Buffer.from(o).toString("utf8"):` +
+    `(typeof TextDecoder!=="undefined"?new TextDecoder().decode(o):` +
+    `String.fromCharCode.apply(null,Array.from(o)));` +
+    `}`
+  );
+}
+
+/**
+ * Match a decoder function's source against BLA's emitter templates — both
+ * shapes, the four mix constants wildcoded (port of BLA's own
+ * decoderFunctionPatterns / matchesDecoderFunction recognizer).
+ * @returns {{ variant: number, ksName: string, s1: number, s2: number, a: number, b: number } | null}
+ */
+function matchBlaDecoder(fnSource, tableName) {
+  const fnNameM = fnSource.match(/^function\s+([A-Za-z_$][\w$]*)\s*\(/);
+  if (!fnNameM) return null;
+  const fnName = fnNameM[1];
+  const tnRe = escapeRegExpStr(tableName);
+
+  const tryVariant = (variant, headRe, s1Re, s2Re, abRe) => {
+    const head = fnSource.match(headRe);
+    if (!head) return null;
+    const ksName = head[1];
+    const s1m = fnSource.match(s1Re);
+    const s2m = fnSource.match(s2Re);
+    const abm = fnSource.match(abRe);
+    if (!s1m || !s2m || !abm) return null;
+    const mix = { s1: Number(s1m[1]), s2: Number(s2m[1]), a: Number(abm[1]), b: Number(abm[2]) };
+    // Full-shape verification against the emitter template (sentinels wildcoded).
+    const rendered = escapeRegExpStr(renderDecoderTemplate(variant, { fnName, tableName, ksName }))
+      .replace(/8(?:1{5}|2{5}|3{5}|4{5})/g, "\\d+");
+    if (!new RegExp(`^${rendered}$`).test(fnSource)) return null;
+    return { variant, ksName, ...mix };
+  };
+
+  // variant 0 (inline): `var e=<table>[i],k=<ks>,kl=k.length,`
+  const v0 = tryVariant(
+    0,
+    new RegExp(`var e=${tnRe}\\[i\\],k=([A-Za-z_$][\\w$]*),kl=k\\.length`),
+    /k\[\(j\+i\*(\d+)\)%kl\]/,
+    /k\[\(i\*(\d+)\+\(j>>2\)\)%kl\]/,
+    /\(ks\+i\*(\d+)\+j\*(\d+)\)&255/,
+  );
+  if (v0) return v0;
+  // variant 1 (temp-for-pad): `var r=<table>[i],m=<ks>,ml=m.length,`
+  return tryVariant(
+    1,
+    new RegExp(`var r=${tnRe}\\[i\\],m=([A-Za-z_$][\\w$]*),ml=m\\.length`),
+    /m\[\(t\+i\*(\d+)\)%ml\]/,
+    /m\[\(i\*(\d+)\+\(t>>2\)\)%ml\]/,
+    /\(i\*(\d+)\+s\+t\*(\d+)\)&255/,
+  );
+}
+
+/** Parse BLA's CSV byte-list literal ("1,2,3") into numbers; null when malformed. */
+function parseBlaCsvList(str) {
+  if (typeof str !== "string" || !STRING_CSV_RE.test(str)) return null;
+  const parts = str.split(",");
+  const out = new Array(parts.length);
+  for (let i = 0; i < parts.length; i++) {
+    const n = Number(parts[i]);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    out[i] = n;
+  }
+  return out;
+}
+
+/** Find the CSV byte-list string literal inside a subtree (the `.split(",")` receiver). */
+function findCsvByteList(node) {
+  let found = null;
+  walkAst(node, (n) => {
+    if (found) return;
+    if (n.type === "Literal" && typeof n.value === "string" && STRING_CSV_RE.test(n.value)) {
+      found = n.value;
+    }
+  });
+  return found === null ? null : parseBlaCsvList(found);
+}
+
+/**
+ * BLA's entryPadByte arithmetic (string-decoder-stub.ts) applied to one table
+ * row — the exact inverse of the encoder, computed as pure data.
+ */
+function decodeBlaStringEntry(cipherBytes, ks, i, s1, s2, a, b) {
+  const kl = ks.length;
+  const out = new Uint8Array(cipherBytes.length);
+  for (let j = 0; j < cipherBytes.length; j++) {
+    const base = ks[(j + i * s1) % kl];
+    const salt = ks[(i * s2 + (j >> 2)) % kl];
+    out[j] = (cipherBytes[j] ^ (base ^ ((salt + i * a + j * b) & 255))) & 255;
+  }
+  return Buffer.from(out).toString("utf8");
+}
+
+/**
+ * Decode BLA string-encryption stubs in a parsed program: restore every
+ * original literal at its call site and excise the `_blaS`/`_blaT` stub.
+ * Pure data transformation — nothing from the target is executed.
+ * @param {string} source
+ * @param {object} ast acorn Program AST
+ * @returns {{ text: string, stats: { stubs: number, strings: number, kept: number, failed: number, failReasons: string[] } }}
+ */
+function decodeStringEncryption(source, ast) {
+  const stats = { stubs: 0, strings: 0, kept: 0, failed: 0, failReasons: [] };
+  const noteFail = (msg) => { stats.failed++; if (stats.failReasons.length < 8) stats.failReasons.push(msg); };
+  const body = ast.body;
+  if (!Array.isArray(body)) return { text: source, stats };
+
+  // --- alias declarators: `var _blaS=<decoder>; var _blaT=<table>;` ---
+  const aliasDecls = []; // { stmtIdx, role: "_blaS"|"_blaT", targetName | null }
+  body.forEach((node, i) => {
+    if (node.type !== "VariableDeclaration") return;
+    for (const d of node.declarations) {
+      if (d.id.type !== "Identifier") continue;
+      if (d.id.name !== "_blaS" && d.id.name !== "_blaT") continue;
+      aliasDecls.push({
+        stmtIdx: i,
+        role: d.id.name,
+        targetName: d.init && d.init.type === "Identifier" ? d.init.name : null,
+      });
+    }
+  });
+  if (aliasDecls.length === 0) return { text: source, stats };
+  if (aliasDecls.some((a) => a.targetName === null)) {
+    // _blaS/_blaT bound to something other than a plain identifier: not a
+    // BLA stub shape we can decode — leave untouched, report honestly.
+    noteFail("string stub: _blaS/_blaT binding is not a plain identifier — untouched");
+    return { text: source, stats };
+  }
+
+  const decoderNames = aliasDecls.filter((a) => a.role === "_blaS").map((a) => a.targetName);
+  const tableNames = aliasDecls.filter((a) => a.role === "_blaT").map((a) => a.targetName);
+  if (decoderNames.length === 0 || decoderNames.length !== tableNames.length) {
+    noteFail("string stub: _blaS/_blaT alias pair incomplete");
+    return { text: source, stats };
+  }
+
+  const replacements = []; // { start, end, literal }
+  const stubStmts = new Set(); // top-level statement indices belonging to stubs
+  const decodedStubs = []; // { decoderName } for the live-reference check
+
+  for (let s = 0; s < decoderNames.length; s++) {
+    const decoderName = decoderNames[s];
+    const tableName = tableNames[s];
+
+    // locate the decoder + table declarations
+    let fnStmt = -1;
+    let tableStmt = -1;
+    body.forEach((node, i) => {
+      if (node.type === "FunctionDeclaration" && node.id && node.id.name === decoderName) fnStmt = i;
+      if (node.type === "VariableDeclaration") {
+        for (const d of node.declarations) {
+          if (d.id.type === "Identifier" && d.id.name === tableName) tableStmt = i;
+        }
+      }
+    });
+    if (fnStmt < 0 || tableStmt < 0) {
+      noteFail(`string stub: declarations for "${tableName}" missing`);
+      continue;
+    }
+    const fnSource = source.slice(body[fnStmt].start, body[fnStmt].end);
+    const mix = matchBlaDecoder(fnSource, tableName);
+    if (!mix) {
+      noteFail(`string stub: decoder "${decoderName}" is not a BLA shape — untouched`);
+      continue;
+    }
+
+    // locate the keystream declaration
+    let ksStmt = -1;
+    body.forEach((node, i) => {
+      if (node.type !== "VariableDeclaration") return;
+      for (const d of node.declarations) {
+        if (d.id.type === "Identifier" && d.id.name === mix.ksName) ksStmt = i;
+      }
+    });
+    if (ksStmt < 0) { noteFail(`string stub: keystream "${mix.ksName}" missing`); continue; }
+    const ksList = findCsvByteList(body[ksStmt]);
+    if (!ksList || ksList.length === 0) { noteFail("string stub: keystream is not a CSV byte list"); continue; }
+
+    // table rows
+    const rows = [];
+    let rowsOk = true;
+    for (const d of body[tableStmt].declarations) {
+      if (d.id.type !== "Identifier" || d.id.name !== tableName) continue;
+      if (!d.init || d.init.type !== "ArrayExpression") { rowsOk = false; break; }
+      for (const el of d.init.elements) {
+        const row = el ? findCsvByteList(el) : null;
+        if (!row || row.length === 0) { rowsOk = false; break; }
+        rows.push(row);
+      }
+      if (!rowsOk) break;
+    }
+    if (!rowsOk) { noteFail("string stub: table is not a CSV byte-list array"); continue; }
+
+    // decode every row with BLA's own arithmetic
+    const plaintexts = rows.map((row, i) => decodeBlaStringEntry(row, ksList, i, mix.s1, mix.s2, mix.a, mix.b));
+
+    // call sites: <decoderName>(<literal index>) — plus the _blaS alias when
+    // there is exactly one stub (otherwise the alias is ambiguous).
+    const callees = new Set([decoderName]);
+    if (decoderNames.length === 1) callees.add("_blaS");
+    walkAst(ast, (n) => {
+      if (n.type !== "CallExpression") return;
+      if (!n.callee || n.callee.type !== "Identifier" || !callees.has(n.callee.name)) return;
+      if (n.arguments.length !== 1) return;
+      const arg = n.arguments[0];
+      if (arg.type !== "Literal" || typeof arg.value !== "number" || !Number.isInteger(arg.value)) return;
+      const idx = arg.value;
+      if (idx < 0 || idx >= plaintexts.length) return;
+      let literal;
+      try { literal = JSON.stringify(plaintexts[idx]); } catch { literal = undefined; }
+      if (literal === undefined) return;
+      // BLA emits call sites as `(decFn(idx))` in expression positions. When
+      // the call is wrapped in a matching pair of parens, swallow them too so
+      // the restored literal reads like the original source. The region
+      // between the candidate parens is the call itself (identifier callee +
+      // numeric-literal arg), so a depth scan is exact.
+      let rs = n.start;
+      let re = n.end;
+      if (rs > 0 && source[rs - 1] === "(" && re < source.length && source[re] === ")") {
+        let depth = 1;
+        for (let k = rs; k < re; k++) {
+          if (source[k] === "(") depth++;
+          else if (source[k] === ")") depth--;
+        }
+        if (depth === 1) { rs--; re++; } // candidate parens match exactly
+      }
+      replacements.push({ start: rs, end: re, literal });
+      stats.strings++;
+    });
+
+    stubStmts.add(fnStmt);
+    stubStmts.add(tableStmt);
+    stubStmts.add(ksStmt);
+    for (const a of aliasDecls) {
+      if (a.targetName === decoderName || a.targetName === tableName) stubStmts.add(a.stmtIdx);
+    }
+    decodedStubs.push({ decoderName, tableName, ksName: mix.ksName });
+    stats.stubs++;
+  }
+
+  if (replacements.length === 0 && stubStmts.size === 0) return { text: source, stats };
+
+  // Stage 1: replace call sites with the restored literals.
+  const sortedRepl = [...replacements].sort((a, b) => b.start - a.start);
+  let t1 = source;
+  for (const r of sortedRepl) {
+    t1 = t1.slice(0, r.start) + r.literal + t1.slice(r.end);
+  }
+  const t1Parsed = parseSource(t1);
+  if (!t1Parsed) {
+    noteFail("string stub: literal replacement broke the parse — reverted");
+    return { text: source, stats: { ...stats, stubs: 0, strings: 0 } };
+  }
+
+  // Stage 2: live-reference check — a stub whose names are still referenced
+  // outside the stub's own statements must be KEPT (removal would dangle).
+  const names2 = new Set();
+  for (const st of decodedStubs) { names2.add(st.decoderName); names2.add(st.tableName); names2.add(st.ksName); }
+  if (decoderNames.length === 1) { names2.add("_blaS"); names2.add("_blaT"); }
+  const kept = [];
+  const excise = [];
+  t1Parsed.ast.body.forEach((node, i) => {
+    const declared = declaredNames(node);
+    const isStubStmt = declared.length > 0 && declared.every((nm) => names2.has(nm));
+    if (isStubStmt) return; // stub's own declarations — not live references
+    const refs = collectRefs(node);
+    for (const nm of refs) if (names2.has(nm)) kept.push(i);
+  });
+  // A stub statement is excised only when no live code references any stub name.
+  const keepAll = kept.length > 0;
+  if (keepAll) {
+    stats.kept += decodedStubs.length;
+    stats.stubs = 0; // decoded, but the stub stays (live code references it)
+    return { text: t1, stats };
+  }
+  for (let i = 0; i < t1Parsed.ast.body.length; i++) {
+    const node = t1Parsed.ast.body[i];
+    const declared = declaredNames(node);
+    const isStubStmt = declared.length > 0 && declared.every((nm) => names2.has(nm));
+    if (isStubStmt) excise.push(i);
+  }
+
+  // Stage 3: excise the stub statements. BLA emits the stub as ONE line; when
+  // every statement on that line is excised and nothing else lives there, the
+  // whole line (newline included) goes, so no blank gap is left behind.
+  const stmts2 = t1Parsed.ast.body;
+  const lineStartOf = (pos) => { let s = pos; while (s > 0 && t1[s - 1] !== "\n") s--; return s; };
+  const cutList = excise.map((i) => {
+    let end = stmts2[i].end;
+    while (end < t1.length && /[; \t]/.test(t1[end])) end++;
+    return { start: stmts2[i].start, end };
+  });
+  const byLine = new Map();
+  for (const c of cutList) {
+    const ls = lineStartOf(c.start);
+    let le = c.end;
+    while (le < t1.length && t1[le] !== "\n") le++;
+    if (!byLine.has(ls)) byLine.set(ls, []);
+    byLine.get(ls).push({ ...c, lineEnd: le });
+  }
+  const cuts = [];
+  for (const [ls, group] of byLine) {
+    const le = Math.max(...group.map((g) => g.lineEnd));
+    // Is the whole line covered by the cuts (plus whitespace/`;` separators)?
+    let covered = true;
+    for (let k = ls; k < le; k++) {
+      if (/[ \t;]/.test(t1[k])) continue;
+      if (group.some((g) => k >= g.start && k < g.end)) continue;
+      covered = false;
+      break;
+    }
+    if (covered) cuts.push({ start: ls, end: Math.min(le + 1, t1.length) });
+    else cuts.push(...group.map((g) => ({ start: g.start, end: g.end })));
+  }
+  cuts.sort((a, b) => b.start - a.start);
+  let t2 = t1;
+  for (const c of cuts) {
+    t2 = t2.slice(0, c.start) + t2.slice(c.end);
+  }
+  const t2Parsed = parseSource(t2);
+  if (!t2Parsed) {
+    noteFail("string stub: stub excision broke the parse — kept stub, literals restored");
+    stats.kept += decodedStubs.length;
+    stats.stubs = 0;
+    return { text: t1, stats };
+  }
+  return { text: t2, stats };
+}
+
 // ---------------- Phase R: coupled-decode resolution (opt-in) ----------------
 //
 // BLA's JS weave does not merely add dead decoys around the original code —
@@ -1115,33 +1502,59 @@ export function stripJavaScript(source, opts = {}) {
     return stripJavaScriptFallback(source);
   }
 
+  // Phase S (default on): decode BLA string-encryption stubs — restore every
+  // original literal and excise the _blaS/_blaT stub. Pure data
+  // transformation (BLA's own arithmetic, re-implemented); no target code
+  // runs. Reverts entirely if the result does not re-parse.
+  let stringStats = { stubs: 0, strings: 0, kept: 0, failed: 0, failReasons: [] };
+  let workSource = source;
+  let workParsed = parsed;
+  const sr = decodeStringEncryption(source, parsed.ast);
+  if (sr.text !== source) {
+    const sReparsed = parseSource(sr.text);
+    if (sReparsed) {
+      workSource = sr.text;
+      workParsed = sReparsed;
+      stringStats = sr.stats;
+    } else {
+      // Phase S broke the parse — revert entirely, honestly.
+      stringStats = { ...sr.stats, stubs: 0, strings: 0, failed: sr.stats.failed + 1 };
+    }
+  } else {
+    stringStats = sr.stats;
+  }
+
   // Phase R (opt-in, --resolve): unwrap coupled decodes — BLA computes the
   // original statements THROUGH the decoy chain; resolving the decode in a
   // sandbox restores the literal and makes the chain dead code.
   let resolveStats = { resolved: 0, failed: 0 };
-  let workSource = source;
   if (opts.resolve) {
-    const rr = resolveCoupledDecode(source, parsed.ast);
-    workSource = rr.text;
+    const preR = workSource;
+    const rr = resolveCoupledDecode(preR, workParsed.ast);
     resolveStats = rr.stats;
-    if (workSource !== source && !parseSource(workSource)) {
-      workSource = source; // resolve broke the parse — revert entirely
-      resolveStats = { resolved: 0, failed: resolveStats.resolved + resolveStats.failed };
+    if (rr.text !== preR) {
+      const rReparsed = parseSource(rr.text);
+      if (rReparsed) {
+        workSource = rr.text;
+        workParsed = rReparsed;
+      } else {
+        // resolve broke the parse — revert entirely
+        resolveStats = { resolved: 0, failed: rr.stats.resolved + rr.stats.failed };
+      }
     }
   }
 
   // Phase W: excise BLA deception wiring (carrier IIFEs, void decoy discards).
-  const workParsed = workSource === source ? parsed : parseSource(workSource);
-  const wiring = removeDeceptionWiring(workSource, workParsed ? workParsed.ast : parsed.ast);
+  const wiring = removeDeceptionWiring(workSource, workParsed.ast);
   let workingText = wiring.text;
-  // the AST must match workingText's source (Phase R may have rewritten it)
-  let workingAst = workParsed ? workParsed.ast : parsed.ast;
+  // the AST must match workingText's source (Phase S/R may have rewritten it)
+  let workingAst = workParsed.ast;
   if (workingText !== workSource) {
     const reparsed = parseSource(workingText);
     if (!reparsed) {
       // wiring removal broke the parse — revert wiring, keep DCE-only path
       workingText = workSource;
-      workingAst = workParsed ? workParsed.ast : parsed.ast;
+      workingAst = workParsed.ast;
     } else {
       workingAst = reparsed.ast;
     }
@@ -1163,6 +1576,8 @@ export function stripJavaScript(source, opts = {}) {
   }
 
   const removed = [...commentRes.removed];
+  if (stringStats.stubs > 0) removed.push({ kind: "bla-string-stub", count: stringStats.stubs });
+  if (stringStats.strings > 0) removed.push({ kind: "string-literal-restored", count: stringStats.strings });
   if (resolveStats.resolved > 0) removed.push({ kind: "coupled-decode-resolved", count: resolveStats.resolved });
   const carrierTotal = wiring.stats.carriers + (dce.stats.carriersRemoved || 0);
   if (carrierTotal > 0) removed.push({ kind: "runtime-carrier-iife", count: carrierTotal });
@@ -1188,6 +1603,13 @@ export function stripJavaScript(source, opts = {}) {
   if (dce.stats.dynamicBail) {
     residualParts.push("dynamic access (eval/Function/string-timers) blocks dead-code removal in this file");
   }
+  if (stringStats.failed > 0) {
+    const reasons = (stringStats.failReasons || []).length ? `: ${stringStats.failReasons.join(" | ")}` : "";
+    residualParts.push(`${stringStats.failed} BLA string-encryption stub(s) not recognized — encoded literals remain${reasons}`);
+  }
+  if (stringStats.kept > 0) {
+    residualParts.push(`${stringStats.kept} string-encryption stub(s) kept — decoder still referenced by live code`);
+  }
   if (resolveStats.failed > 0) {
     const reasons = (resolveStats.failReasons || []).length ? `: ${(resolveStats.failReasons || []).join(" | ")}` : "";
     residualParts.push(`${resolveStats.failed} coupled decode(s) could not be resolved in the sandbox \u2014 woven chain may remain${reasons}`);
@@ -1197,7 +1619,7 @@ export function stripJavaScript(source, opts = {}) {
     residualParts.push(`${keptVoid.length} void-decoy discard(s) mutate state read by live code — kept (removal needs dataflow proof): ${keptVoid.slice(0, 6).join(", ")}${keptVoid.length > 6 ? ", …" : ""}`);
   }
 
-  const confidence = dce.stats.dynamicBail ? "low" : (dce.stats.removed > 0 || wiring.stats.carriers + wiring.stats.voidDiscards > 0 || resolveStats.resolved > 0 || commentRes.removed.length ? "high" : "medium");
+  const confidence = dce.stats.dynamicBail ? "low" : (dce.stats.removed > 0 || wiring.stats.carriers + wiring.stats.voidDiscards > 0 || resolveStats.resolved > 0 || stringStats.stubs > 0 || commentRes.removed.length ? "high" : "medium");
   return {
     text: finalText,
     removed,
@@ -1208,6 +1630,9 @@ export function stripJavaScript(source, opts = {}) {
       voidDiscardsRemoved: wiring.stats.voidDiscards,
       voidDiscardsConfined: wiring.stats.voidDiscardsConfined,
       voidDiscardsKept: (wiring.stats.voidDiscardsKept || []).length,
+      stringStubsDecoded: stringStats.stubs,
+      stringLiteralsRestored: stringStats.strings,
+      stringStubsKept: stringStats.kept,
       parseMode: parsed.mode,
     },
     confidence,
