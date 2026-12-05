@@ -481,6 +481,21 @@ runners["wasm-xor-mask"] = Object.assign(
   },
   { baseline: "clean" },
 );
+// dotnet-managed runner: structural PE probe (pure Node — CI has no dotnet
+// runtime, and the shield never rewrites IL). BLA appends a NUL-separated
+// metadata section after the assembly; strip truncates it byte-exactly, so the
+// honest baseline is the clean tree: the stripped PE must fingerprint
+// identically to the clean assembly.
+runners["dotnet-managed"] = Object.assign(
+  (tree) => {
+    const r = spawnSync(process.execPath, [join(here, "dotnet-inspect.mjs"), tree], {
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
 // GGUF runner: structural probe (counts, KV keys, tensor-data hash). BLA
 // grafts decoy KVs around the tensor data; the stripped model must present the
 // clean KV surface and byte-identical tensor data.

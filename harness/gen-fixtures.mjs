@@ -90,6 +90,15 @@ function findZig() {
   return null;
 }
 
+/** Locate a working dotnet SDK on PATH. Null when absent. */
+function findDotnet() {
+  try {
+    execFileSync("dotnet", ["--version"], { stdio: "pipe" });
+    return "dotnet";
+  } catch { /* not on PATH */ }
+  return null;
+}
+
 console.log(`BLA source: ${blaSrc}`);
 console.log(`Fixtures:   ${fixturesRoot}\n`);
 
@@ -700,6 +709,51 @@ console.log(greet("unbla"));
   harden(work, "unbla-wasm-xor-mask-seed", join(dir, "hardened"), ["--allow-wasm-xor-mask-sidecar"]);
   rmSync(work, { recursive: true, force: true });
   console.log(`✓ ${name}`);
+}
+
+// ---------------------------------------------------------------------------
+// 20. dotnet-managed — a real managed console assembly (dotnet build) run
+//     through BLA's dotnet-managed shield. protectDotnetManagedBuffer appends
+//     a NUL-separated metadata section (16 decoy P/Invoke imports, REA charge
+//     lines, the representation cap, canary/diagnostic records) AFTER the
+//     assembly — purely additive, no IL rewrite. BLA's detector routes the
+//     .dll automatically (no extra harden flags); unbla truncates the section
+//     byte-exactly back to the original assembly.
+// ---------------------------------------------------------------------------
+{
+  const name = "dotnet-managed";
+  const dir = freshFixture(name);
+  const dotnet = findDotnet();
+  if (!dotnet) {
+    console.log(`- ${name}: dotnet SDK unavailable, skipped`);
+  } else {
+    const work = join(dir, ".work", "app"); // project dir MUST be named "app":
+    // dotnet names the assembly after the directory (app.dll, not .work.dll)
+    const work2 = join(dir, ".work2");
+    try {
+      mkdirSync(work, { recursive: true });
+      execFileSync(dotnet, ["new", "console", "-o", ".", "--force"], { cwd: work, stdio: "pipe" });
+      execFileSync(dotnet, ["build", "-c", "Release"], { cwd: work, stdio: "pipe" });
+      let dll = null;
+      for (const tfm of readdirSync(join(work, "bin", "Release"))) {
+        const p = join(work, "bin", "Release", tfm, "app.dll");
+        if (existsSync(p)) { dll = p; break; }
+      }
+      if (!dll) throw new Error("no built app.dll under bin/Release");
+      const clean = join(dir, "clean");
+      mkdirSync(clean, { recursive: true });
+      cpSync(dll, join(clean, "app.dll"));
+      mkdirSync(work2, { recursive: true });
+      cpSync(dll, join(work2, "app.dll"));
+      harden(work2, "unbla-dotnet-managed-seed", join(dir, "hardened"));
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      console.log(`- ${name}: dotnet build failed (${e.message.slice(0, 60)}), skipped`);
+    } finally {
+      rmSync(join(dir, ".work"), { recursive: true, force: true });
+      rmSync(work2, { recursive: true, force: true });
+    }
+  }
 }
 
 // --- synthetic container builders (shared by the two fixtures above) ---

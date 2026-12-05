@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-06
+
+### Changed
+
+- **dotnet-managed: report-only → stripped.** BLA's `dotnet-managed` shield
+  (`protectDotnetManagedBuffer`) is purely additive — it appends a
+  NUL-separated metadata section (16 decoy P/Invoke imports, REA charge lines,
+  the representation cap, canary/diagnostic records) after the assembly and
+  never rewrites IL; the previous MATRIX note ("IL weave is transformative")
+  was stale. `strip` now recognizes that section on the PE path and truncates
+  it byte-exactly, gated on the section sitting at/after the structural end
+  and on every record matching a known BLA shape (decoy-import/charge/cap
+  trio + at least one deception record) — a coincidental marker never
+  triggers removal. Ground-truthed against a real `dotnet build` assembly
+  hardened by BLA 3.8.0: the strip restores the original bytes exactly, and
+  the hardened assembly runs ("Hello, World!"). New `dotnet-managed` fixture
+  (clean + hardened pair from a real dotnet SDK build), a structural PE probe
+  runner (pure Node — CI has no dotnet runtime), 6 unit tests (byte-exact
+  restore, clean passthrough, imports-only / unterminated / unknown-record
+  negatives, structural gate), and a hardrail pinning the fixture round-trip
+  plus the verification gates.
+
 ## [0.7.5] - 2026-12-06
 
 ### Added

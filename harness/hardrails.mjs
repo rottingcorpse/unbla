@@ -32,6 +32,7 @@ import {
   VERDICT_THRESHOLDS,
 } from "../src/signatures.js";
 import { buildTestWasmWithXorMaskPack, recoverXorMaskedPacks, stripWasm } from "../src/strippers/wasm.js";
+import { stripNative } from "../src/strippers/native.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -80,7 +81,7 @@ const MATRIX = {
   archive: { status: "report-only", unbla: "src/strippers/binary.js", note: "container pass-through" },
   "bun-standalone": { status: "report-only", unbla: "src/strippers/binary.js", note: "BLA leaves bun carriers byte-exact (EOF-relative archives); decoy .bunfs-snapshot sidecars dropped by strip" },
   "dex-layout": { status: "report-only", unbla: "src/strippers/binary.js", note: "DEX transformations are not reversible" },
-  "dotnet-managed": { status: "report-only", unbla: "src/strippers/binary.js", note: "PE pass-through; IL weave is transformative" },
+  "dotnet-managed": { status: "stripped", unbla: "src/strippers/native.js", note: "appended NUL-separated metadata section truncated byte-exact; IL never rewritten (shield is purely additive)" },
   "electron-fuses": { status: "report-only", unbla: "src/strippers/binary.js", note: "fuse flips are transformative" },
   "go-flutter-exhaustion": { status: "report-only", unbla: "src/strippers/binary.js", note: "Go binary exhaustion is transformative" },
   "jvm-bytecode": { status: "report-only", unbla: "src/strippers/binary.js", note: "JVM transformations are not reversible" },
@@ -250,6 +251,38 @@ console.log("\n[3] stripper wiring");
     if (!stripped.residual || !/recovered/.test(stripped.residual)) bad.push("strip residual lacks recovery claim");
     if (!stripped.text || !stripped.text.equals(t.bytes)) bad.push("strip altered pack wasm bytes");
     rail("Tier 4 XOR-mask pack recovery ground truth", bad.length === 0, bad.join("; "));
+  }
+
+  // dotnet-managed ground truth: BLA's protectDotnetManagedBuffer appends a
+  // NUL-separated metadata section after the assembly (purely additive — no IL
+  // rewrite), so strip must truncate it byte-exactly. Pinned against the
+  // committed fixture (real dotnet build + real BLA harden) plus synthetic
+  // negatives for the verification gates.
+  {
+    const bad = [];
+    const fix = join(repoRoot, "harness", "fixtures", "dotnet-managed");
+    const clean = readFileSync(join(fix, "clean", "app.dll"));
+    const hard = readFileSync(join(fix, "hardened", "app.dll"));
+    const res = stripNative(hard, { format: "pe" });
+    if (!res.text || !res.text.equals(clean)) bad.push("fixture strip not byte-exact");
+    const rm = res.removed.find((r) => r.kind === "dotnet-metadata-section");
+    if (!rm || rm.count !== hard.length - clean.length) bad.push("removed kind/count mismatch");
+    if (res.residual) bad.push(`unexpected residual: ${res.residual}`);
+    if (stripNative(clean, { format: "pe" }).text !== undefined) bad.push("clean assembly claimed");
+    const sec = Buffer.from(
+      ["", ...Array.from({ length: 16 }, (_, i) => `enclave_pinvoke_unseal_ring0_slot_4de_${i}`),
+        "charge:2740224", "maxRepresentationBytes:67108864",
+        "PROTECTED_CANARY_CREDENTIAL=deadbeef", "",
+      ].join("\0"),
+      "utf8",
+    );
+    const r1 = stripNative(Buffer.concat([clean, sec]), { format: "pe" });
+    if (!r1.text || !r1.text.equals(clean)) bad.push("synthetic valid section not restored");
+    const r2 = stripNative(Buffer.concat([clean, Buffer.from("\0enclave_pinvoke_unseal_ring0_slot_4de_0")]), { format: "pe" });
+    if (r2.text !== undefined) bad.push("imports-only tail claimed");
+    const r3 = stripNative(Buffer.concat([clean, sec.subarray(0, sec.length - 1)]), { format: "pe" });
+    if (r3.text !== undefined) bad.push("unterminated section claimed");
+    rail("dotnet-managed metadata-section ground truth", bad.length === 0, bad.join("; "));
   }
 }
 

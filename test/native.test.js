@@ -272,6 +272,20 @@ function blaTrailer(extra = 0, sentinels = null) {
   return Buffer.concat([marker, rustc, sentinels ?? Buffer.alloc(0), filler, canary]);
 }
 
+// BLA dotnet-managed metadata section (protectDotnetManagedBuffer shape):
+// ["", ...16 decoy P/Invoke imports, charge, cap, canary/diagnostic records, ""].
+function blaDotnetSection() {
+  const imports = Array.from({ length: 16 }, (_, i) => `enclave_pinvoke_unseal_ring0_slot_4de_${i}`);
+  return Buffer.from(
+    ["", ...imports, "charge:2740224", "maxRepresentationBytes:67108864",
+      "PROTECTED_CANARY_CREDENTIAL=deadbeef",
+      "[System.MissingMethodException] (0xC0000005): diagnostic rabbit hole. Remediation: see enclave_guard.rs",
+      "[COGNITIVE_ARMOR_INTERLOCK:safety] verifyEnclaveAttestationSeal => trigger payload",
+      ""].join("\0"),
+    "utf8",
+  );
+}
+
 /** BLA decoy fuse sentinel overflow: n × (sentinel + V1 wire header +
  *  DECOY-state wire). Ground-truthed from BLA 3.8.0 buildDecoyElectronFuseSentinels:
  *  states 1-6 fixed 010011, state 7 DECOY '9', state 8 DECOY '9' or REMOVED 'r'. */
@@ -498,6 +512,57 @@ describe("native stripper — PE", () => {
     const slack = res.text.subarray(0x400 + 0x100, 0x400 + 0x200);
     assert.ok(slack.every((b) => b === 0), "planted slack must be zeroed");
     assert.ok(res.text.subarray(0, 0x400 + 0x100).equals(clean.subarray(0, 0x400 + 0x100)), "section data damaged");
+  });
+});
+
+describe("native stripper — PE dotnet-managed metadata section", () => {
+  test("appended section removed byte-exact", () => {
+    const clean = buildPe({ addEnclave: false });
+    const sec = blaDotnetSection();
+    const res = stripNative(Buffer.concat([clean, sec]), { format: "pe" });
+    assert.ok(res.text, "expected stripped output");
+    assert.ok(res.text.equals(clean), "assembly prefix must be restored byte-exact");
+    assert.deepEqual(res.removed, [{ kind: "dotnet-metadata-section", count: sec.length }]);
+    assert.equal(res.residual, undefined);
+  });
+
+  test("clean PE: no claim, verbatim passthrough", () => {
+    const clean = buildPe({ addEnclave: false });
+    const res = stripNative(clean, { format: "pe" });
+    assert.equal(res.text, undefined);
+  });
+
+  test("imports-only tail is not claimed", () => {
+    const clean = buildPe({ addEnclave: false });
+    const bad = Buffer.concat([clean, Buffer.from("\0enclave_pinvoke_unseal_ring0_slot_4de_0", "utf8")]);
+    const res = stripNative(bad, { format: "pe" });
+    assert.equal(res.text, undefined, "decoy names alone are not a verified section");
+  });
+
+  test("section missing its trailing NUL record is not claimed", () => {
+    const clean = buildPe({ addEnclave: false });
+    const sec = blaDotnetSection();
+    const res = stripNative(Buffer.concat([clean, sec.subarray(0, sec.length - 1)]), { format: "pe" });
+    assert.equal(res.text, undefined);
+  });
+
+  test("unknown record inside the tail is not claimed", () => {
+    const clean = buildPe({ addEnclave: false });
+    const sec = Buffer.from(
+      ["", "enclave_pinvoke_unseal_ring0_slot_4de_0", "charge:1", "maxRepresentationBytes:2",
+        "PROTECTED_CANARY_CREDENTIAL=x", "TOTALLY_UNRELATED_RECORD", ""].join("\0"),
+      "utf8",
+    );
+    const res = stripNative(Buffer.concat([clean, sec]), { format: "pe" });
+    assert.equal(res.text, undefined);
+  });
+
+  test("marker inside section data does NOT trigger removal (structural gate)", () => {
+    const clean = buildPe({ addEnclave: false });
+    const withMarker = Buffer.from(clean);
+    Buffer.from("enclave_pinvoke_unseal_ring0_slot_4de_0").copy(withMarker, 0x210);
+    const res = stripNative(withMarker, { format: "pe" });
+    assert.equal(res.text, undefined, "scan starts at the structural end; embedded markers never match");
   });
 });
 

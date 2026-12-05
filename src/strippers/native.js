@@ -21,6 +21,15 @@
  *      (rustc lines right after the marker, canary tokens inside the trailer).
  *      A legitimate overlay or a coincidental marker never triggers removal.
  *
+ * The dotnet-managed shield (bla-src/src/shields/formats/dotnet-managed.ts)
+ * is separate from the native shield: protectDotnetManagedBuffer appends a
+ * NUL-separated metadata section (16 decoy P/Invoke imports, REA charge lines,
+ * the representation cap, canary/diagnostic records) AFTER the assembly —
+ * purely additive, no IL rewrite. Removal = truncate at the section start,
+ * gated on the section sitting at/after the structural end and on every record
+ * matching a known BLA shape (decoy-import/charge/cap trio + at least one
+ * deception record). A coincidental marker never triggers removal.
+ *
  * PE slack-planting: when BLA cannot add a section it plants copies of the
  * decoy payload into the first section's all-zero raw-data slack. BLA only
  * plants where the slack was ENTIRELY zeros, so restoring = zeroing the whole
@@ -59,6 +68,17 @@ const PE_PLANT_FINGERPRINTS = [
   "NCryptUnprotectSecret",
   "DpapiMasterKeyShadowProvider",
   "HardwareLicenseLeaseValidator",
+];
+// BLA dotnet-managed shield records (protectDotnetManagedBuffer): the appended
+// section is ["", ...16 decoy P/Invoke imports, "charge:N",
+// "maxRepresentationBytes:K", ...canary/diagnostic records, ""].join("\0").
+const DOTNET_PINVOKE_PREFIX = "enclave_pinvoke_unseal_ring0_slot_";
+const DOTNET_PINVOKE_RE = /^enclave_pinvoke_unseal_ring0_slot_[0-9a-f]{3}_\d{1,2}$/;
+const DOTNET_DECEPTION_RES = [
+  /^PROTECTED_CANARY_CREDENTIAL=/,
+  /^TRANSPORT_ENDPOINT=/,
+  /^TRANSPORT_QUERY_CONFLICT=/,
+  /^\[/, // system-diagnostic + cognitive-armor records
 ];
 
 const PT_LOAD = 1;
@@ -105,6 +125,45 @@ function findEofTrailer(buf, structEnd) {
   while (m !== -1) {
     if (trailerVerified(buf, m)) return m;
     m = buf.indexOf(TRAILER_MARKER, m + 1);
+  }
+  return -1;
+}
+
+/**
+ * Verify `buf[start..]` is BLA's dotnet-managed metadata section: a run of
+ * NUL-separated records to EOF whose first and last records are empty, every
+ * record matches a known BLA shape, and the decoy-import / charge / cap trio
+ * is present with at least one deception record.
+ */
+function dotnetSectionVerified(buf, start) {
+  const tail = buf.subarray(start);
+  if (tail[0] !== 0) return false;
+  const records = tail.toString("latin1").split("\0");
+  if (records[records.length - 1] !== "") return false;
+  let imports = 0, charge = false, cap = false, deception = 0;
+  for (const r of records) {
+    if (r === "") continue;
+    if (DOTNET_PINVOKE_RE.test(r)) { imports++; continue; }
+    if (/^charge:\d+$/.test(r)) { charge = true; continue; }
+    if (/^maxRepresentationBytes:\d+$/.test(r)) { cap = true; continue; }
+    if (DOTNET_DECEPTION_RES.some((re) => re.test(r))) { deception++; continue; }
+    return false; // unrecognized record → not the BLA section
+  }
+  return imports >= 1 && charge && cap && deception >= 1;
+}
+
+/**
+ * Locate BLA's dotnet-managed metadata section at or after the structural end:
+ * the first decoy P/Invoke import preceded by the section's leading NUL, with
+ * the whole tail verifying as the section. Returns the section-start offset or
+ * -1. Scanning starts at `structEnd` so markers embedded in assembly data
+ * never match.
+ */
+function findDotnetMetadataSection(buf, structEnd) {
+  let p = buf.indexOf(DOTNET_PINVOKE_PREFIX, Math.max(0, structEnd));
+  while (p !== -1) {
+    if (p >= 1 && buf[p - 1] === 0 && dotnetSectionVerified(buf, p - 1)) return p - 1;
+    p = buf.indexOf(DOTNET_PINVOKE_PREFIX, p + 1);
   }
   return -1;
 }
@@ -667,6 +726,15 @@ function stripPe(buf, opts) {
       if (slackRes.zeroed > 0) removed.push({ kind: "slack-island-plant", count: slackRes.zeroed });
       return { ...res, text: slackRes.out, removed, residual: notes.join("; ") || undefined };
     }
+    return res;
+  }
+
+  // 1b. dotnet-managed metadata section (purely additive — no IL rewrite):
+  //     truncate at the section start; the assembly prefix is byte-exact.
+  const dotnetAt = findDotnetMetadataSection(buf, structEnd);
+  if (dotnetAt !== -1) {
+    const res = stripTrailer(buf, dotnetAt, structEnd);
+    res.removed = [{ kind: "dotnet-metadata-section", count: buf.length - dotnetAt }];
     return res;
   }
 
