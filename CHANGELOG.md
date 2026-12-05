@@ -52,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   availability, like the erlang/ts-strip gates — on Node < 22.5 the sqlite
   stripper degrades to report-only passthrough, so equivalence degrades to
   "no runner" instead of failing against a verbatim copy.
+- Windows CI: dynamic `import()` of absolute paths (`detect.test.js`,
+  `strip.test.js`, `sync-signatures.mjs`) now goes through `pathToFileURL` —
+  the ESM loader rejects bare `D:\...` specifiers (`ERR_UNSUPPORTED_ESM_URL_SCHEME`).
+  Pre-existing, previously masked because the Windows unit-test step died
+  earlier on the directory-argument bug.
 
 ### Changed
 

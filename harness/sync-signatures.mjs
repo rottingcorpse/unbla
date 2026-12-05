@@ -18,7 +18,7 @@
 
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -81,7 +81,7 @@ for (const { re, label } of BLA_MARKER_PATTERNS) {
 // ---------------------------------------------------------------------------
 // 2. Collect markers unbla knows about
 // ---------------------------------------------------------------------------
-const { allSignatures } = await import(join(repoRoot, "src", "signatures.js"));
+const { allSignatures } = await import(pathToFileURL(join(repoRoot, "src", "signatures.js")).href);
 const unblaText = JSON.stringify(allSignatures());
 // Also count marker literals baked into the strippers themselves.
 const stripperFiles = ["javascript", "python", "sqlite", "wasm", "model", "asar", "binary", "sourcemap", "evm", "ptx", "plist"]

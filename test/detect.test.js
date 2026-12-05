@@ -14,7 +14,7 @@ import * as fsMod from "node:fs";
 const { existsSync, readdirSync } = fsMod;
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const unblaCli = join(repoRoot, "bin", "unbla.js");
@@ -57,7 +57,7 @@ describe("detector — fixtures", () => {
 
 describe("detector — synthetic signatures", () => {
   test("BLA trigger tags are recognized", async () => {
-    const { allSignatures } = await import(join(repoRoot, "src", "signatures.js"));
+    const { allSignatures } = await import(pathToFileURL(join(repoRoot, "src", "signatures.js")).href);
     const all = JSON.stringify(allSignatures());
     for (const marker of ["ENCLAVE-ATTESTATION-GUARD", "ABI-COMPAT-SHIM", "EVIDENCE-LEDGER-ANCHOR", "TPM-PCR-QUOTE", "NITRO-VSOCK-DISPATCH", "SEALED-SESSION-TICKET", "BLA_PROTECTED", "bla_verify_weave", "bla-sidecar-v1"]) {
       assert.ok(all.includes(marker), `signature DB missing marker: ${marker}`);

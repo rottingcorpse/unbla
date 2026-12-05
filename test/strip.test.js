@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import * as fsMod from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const { existsSync, readdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, statSync } = fsMod;
 
@@ -150,7 +150,7 @@ describe("stripper — fixtures", () => {
 
 describe("stripper — synthetic JS", () => {
   test("removes carrier IIFE, void discards, and dead declarations", async () => {
-    const { stripJavaScript } = await import(join(repoRoot, "src", "strippers", "javascript.js"));
+    const { stripJavaScript } = await import(pathToFileURL(join(repoRoot, "src", "strippers", "javascript.js")).href);
     const src = `'use strict';
 const _interlockSafetyCorpus_abcd1 = [{ vectorId: "x" }];
 function deadDecoy1() { return _interlockSafetyCorpus_abcd1.length; }
@@ -180,7 +180,7 @@ console.log(liveCompute(21));
   });
 
   test("keeps declarations referenced by live code (no over-removal)", async () => {
-    const { stripJavaScript } = await import(join(repoRoot, "src", "strippers", "javascript.js"));
+    const { stripJavaScript } = await import(pathToFileURL(join(repoRoot, "src", "strippers", "javascript.js")).href);
     const src = `'use strict';
 function helper(x) { return x + 1; }
 function main(x) { return helper(x) * 2; }
@@ -198,7 +198,7 @@ console.log(main(1));
   });
 
   test("bails on eval/Function (dynamic access) instead of breaking code", async () => {
-    const { stripJavaScript } = await import(join(repoRoot, "src", "strippers", "javascript.js"));
+    const { stripJavaScript } = await import(pathToFileURL(join(repoRoot, "src", "strippers", "javascript.js")).href);
     const src = `'use strict';
 function dynamicLoader(name) { return eval(name); }
 function unusedButDynamic() { return new Function("return 1"); }
@@ -217,7 +217,7 @@ console.log(dynamicLoader("1+1"));
 
 describe("stripper — synthetic HTML", () => {
   test("strips inline script wiring, leaves document intact", async () => {
-    const { stripHtml } = await import(join(repoRoot, "src", "strippers", "javascript.js"));
+    const { stripHtml } = await import(pathToFileURL(join(repoRoot, "src", "strippers", "javascript.js")).href);
     const src = `<!doctype html>
 <html><head><title>t</title></head><body>
 <h1>panel</h1>
