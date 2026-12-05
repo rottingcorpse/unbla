@@ -13,9 +13,9 @@
  * $BLA_SRC, or ../bla-src relative to this repo.
  */
 
-import { mkdirSync, cpSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, cpSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -65,6 +65,28 @@ function freshFixture(name) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+/** Locate a working zig (PATH first, then mise installs). Null when absent. */
+function findZig() {
+  try {
+    execFileSync("zig", ["version"], { stdio: "pipe" });
+    return "zig";
+  } catch { /* not on PATH */ }
+  try {
+    const miseDir = join(homedir(), ".local", "share", "mise", "installs", "zig");
+    if (!existsSync(miseDir)) return null;
+    const versions = readdirSync(miseDir).sort().reverse();
+    for (const v of versions) {
+      const bin = join(miseDir, v, "bin", "zig");
+      if (!existsSync(bin)) continue;
+      try {
+        execFileSync(bin, ["version"], { stdio: "pipe" });
+        return bin;
+      } catch { /* broken install, try next */ }
+    }
+  } catch { /* ignore */ }
+  return null;
 }
 
 console.log(`BLA source: ${blaSrc}`);
@@ -188,7 +210,9 @@ for (const v of ["v6", "v7", "v9"]) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. native-elf — compiled binary; BLA adds decoy debug/section content
+// 5. native-elf — compiled binaries; BLA appends an EOF trailer (executable)
+//    or injects a mapped .enclave PT_LOAD + section (shared library, no
+//    PT_INTERP). Both paths must strip back to the clean bytes.
 // ---------------------------------------------------------------------------
 {
   const name = "native-elf";
@@ -197,12 +221,17 @@ for (const v of ["v6", "v7", "v9"]) {
   mkdirSync(clean, { recursive: true });
   const cFile = join(dir, "probe.c");
   writeFileSync(cFile, 'int main(void){return 42;}\n');
+  const libFile = join(dir, "libprobe.c");
+  writeFileSync(libFile, 'int probe42(void){return 42;}\n');
   try {
     execFileSync("gcc", ["-o", join(clean, "probe-bin"), cFile], { stdio: "pipe" });
+    execFileSync("gcc", ["-shared", "-fPIC", "-o", join(clean, "libprobe.so"), libFile], { stdio: "pipe" });
     rmSync(cFile);
+    rmSync(libFile);
     const work = join(dir, ".work");
     mkdirSync(work, { recursive: true });
     cpSync(join(clean, "probe-bin"), join(work, "probe-bin"));
+    cpSync(join(clean, "libprobe.so"), join(work, "libprobe.so"));
     mkdirSync(join(dir, "hardened"), { recursive: true });
     harden(work, "unbla-elf-seed-1", join(dir, "hardened"));
     rmSync(work, { recursive: true, force: true });
@@ -210,6 +239,72 @@ for (const v of ["v6", "v7", "v9"]) {
   } catch (e) {
     console.log(`- ${name}: gcc unavailable (${e.message.slice(0, 60)}), skipped`);
     rmSync(join(dir, "probe.c"), { force: true });
+    rmSync(join(dir, "libprobe.c"), { force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5b. native-pe — Windows PE executable (zig cc); BLA appends a mapped
+//     `.enclave` section into the zero header padding at EOF.
+// ---------------------------------------------------------------------------
+{
+  const name = "native-pe";
+  const zig = findZig();
+  if (!zig) {
+    console.log(`- ${name}: zig unavailable, skipped`);
+  } else {
+    const dir = freshFixture(name);
+    const clean = join(dir, "clean");
+    mkdirSync(clean, { recursive: true });
+    const cFile = join(dir, "probe.c");
+    writeFileSync(cFile, 'int main(void){return 42;}\n');
+    try {
+      execFileSync(zig, ["cc", "-target", "x86_64-windows-gnu", "-o", join(clean, "probe.exe"), cFile], { stdio: "pipe" });
+      rmSync(join(clean, "probe.pdb"), { force: true }); // zig debug info, not part of the fixture
+      rmSync(cFile);
+      const work = join(dir, ".work");
+      mkdirSync(work, { recursive: true });
+      cpSync(join(clean, "probe.exe"), join(work, "probe.exe"));
+      mkdirSync(join(dir, "hardened"), { recursive: true });
+      harden(work, "unbla-pe-seed-1", join(dir, "hardened"));
+      rmSync(work, { recursive: true, force: true });
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      console.log(`- ${name}: zig build failed (${e.message.slice(0, 60)}), skipped`);
+      rmSync(join(dir, "probe.c"), { force: true });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5c. native-macho — macOS Mach-O executable (zig cc); BLA appends an EOF
+//     trailer (no mapped injection for Mach-O).
+// ---------------------------------------------------------------------------
+{
+  const name = "native-macho";
+  const zig = findZig();
+  if (!zig) {
+    console.log(`- ${name}: zig unavailable, skipped`);
+  } else {
+    const dir = freshFixture(name);
+    const clean = join(dir, "clean");
+    mkdirSync(clean, { recursive: true });
+    const cFile = join(dir, "probe.c");
+    writeFileSync(cFile, 'int main(void){return 42;}\n');
+    try {
+      execFileSync(zig, ["cc", "-target", "x86_64-macos-none", "-o", join(clean, "probe-macho"), cFile], { stdio: "pipe" });
+      rmSync(cFile);
+      const work = join(dir, ".work");
+      mkdirSync(work, { recursive: true });
+      cpSync(join(clean, "probe-macho"), join(work, "probe-macho"));
+      mkdirSync(join(dir, "hardened"), { recursive: true });
+      harden(work, "unbla-macho-seed-1", join(dir, "hardened"));
+      rmSync(work, { recursive: true, force: true });
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      console.log(`- ${name}: zig build failed (${e.message.slice(0, 60)}), skipped`);
+      rmSync(join(dir, "probe.c"), { force: true });
+    }
   }
 }
 

@@ -25,6 +25,7 @@ import { stripBeam } from "./strippers/beam.js";
 import { stripUf2 } from "./strippers/uf2.js";
 import { stripPcap } from "./strippers/pcap.js";
 import { stripBinaryReport } from "./strippers/binary.js";
+import { stripNative } from "./strippers/native.js";
 import { FILE_MARKERS } from "./signatures.js";
 
 const SIDECAR_PATH_RE = [
@@ -258,7 +259,17 @@ export function stripTarget(target, opts = {}) {
         }
         case "elf":
         case "pe":
-        case "macho":
+        case "macho": {
+          // BLA's native shield has two reversible additive mechanisms: a
+          // mapped .enclave segment/section (ELF/PE) and an EOF trailer
+          // ("\0.dep-v0\0" + decoy payloads). Both are removed byte-exactly;
+          // signed natives are BLA hazards it never modifies (report-only).
+          result = stripNative(buf, { filename: full, format: fmt.format });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath);
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
         case "dex":
         case "pyc":
         case "jvm":

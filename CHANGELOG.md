@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
+### Added
+
+- **Native binary stripper** (`src/strippers/native.js`): BLA's native shield is
+  additive for unsigned ELF/PE/Mach-O binaries — it appends an EOF decoy
+  trailer (dep-v0 marker + rustc/Go buildinfo lines + canary block) and/or
+  maps a page-aligned `.enclave` PT_LOAD segment (with a matching section)
+  while repointing the header tables in place. `strip` now inverts both: the
+  trailer is truncated only when the marker sits at/after the structural end
+  computed from the format tables and its content verifies; a mapped injection
+  is reconstructed by diff-scanning the old ph/sh tables out of the intact
+  prefix (BLA's in-place diffs are confined to the repointed PT_PHDR/shstrtab
+  entries and four header fields), restoring the original headers and
+  truncating the appended segment — unsigned binaries come back byte-identical
+  to the clean image. PE slack carrying BLA fingerprints is zeroed;
+  unfingerprinted slack is reported, never touched. Signed binaries and
+  anything that cannot be proven additive pass through verbatim with an honest
+  residual note — BLA zeroed the PE CheckSum in place, and that value is not
+  recoverable.
+
 ### Changed
 
 - CI matrix trimmed to one Node version (24.x — exercises every version gate

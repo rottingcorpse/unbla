@@ -1,6 +1,6 @@
 {
   "name": "unbla",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Detect and neutralize BLA (Blind LLM Agents) anti-reverse-engineering protection. Security-research CLI.",
   "type": "module",
   "bin": {

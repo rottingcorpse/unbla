@@ -303,15 +303,95 @@ runners["safetensors-model"] = Object.assign(
   { baseline: "clean" },
 );
 
-// native-elf runner: execute the binary. The ELF stripper is report-only
-// (compiled-artifact protections are transformative), so strip passes the
-// bytes through — the check proves the pass-through never breaks the app.
+// native-elf runner: execute probe-bin (exit 42) and dlopen libprobe.so via
+// python3 ctypes (probe42() must return 42). BLA's native shield is additive
+// for unsigned ELF — trailer/executable, mapped injection/library — so the
+// stripped tree must behave exactly like the clean one.
 runners["native-elf"] = (tree) => {
   const bin = findFile(tree, /^probe-bin$/);
   if (!bin) return { status: 2, stdout: "no binary", stderr: "" };
   const r = spawnSync(bin, [], { encoding: "utf8", timeout: 30_000 });
-  return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  const lines = [`probe-bin exit=${r.status}`];
+  const lib = findFile(tree, /^libprobe\.so$/);
+  if (lib) {
+    const script = `import ctypes\nlib = ctypes.CDLL(${JSON.stringify(lib)})\nprint("probe42 =", lib.probe42())\n`;
+    const lr = spawnSync("python3", ["-c", script], { encoding: "utf8", timeout: 30_000 });
+    lines.push(`libprobe ctypes exit=${lr.status} ${(lr.stdout || "").trim()}${lr.stderr ? ` ${lr.stderr.trim()}` : ""}`);
+    if (lr.status !== 0) return { status: 200 + lr.status, stdout: lines.join("\n"), stderr: "" };
+  } else {
+    lines.push("libprobe: missing");
+  }
+  return { status: r.status, stdout: lines.join("\n"), stderr: "" };
 };
+runners["native-elf"].baseline = "clean"; // additive shield: stripped == clean
+
+// native-pe runner: structural PE fingerprint (section table + SizeOfImage).
+// Windows exes cannot execute on non-win32 hosts; on win32 the exe also runs.
+// The stripped PE must be structurally identical to the clean one.
+runners["native-pe"] = (tree) => {
+  const exe = findFile(tree, /\.exe$/);
+  if (!exe) return { status: 2, stdout: "no exe", stderr: "" };
+  const buf = readFileSync(exe);
+  if (buf.length < 0x40) return { status: 2, stdout: "too small", stderr: "" };
+  const lfanew = buf.readUInt32LE(0x3c);
+  if (lfanew + 26 > buf.length || buf.readUInt32LE(lfanew) !== 0x00004550) {
+    return { status: 2, stdout: "bad PE signature", stderr: "" };
+  }
+  const optOff = lfanew + 24;
+  const numSections = buf.readUInt16LE(lfanew + 6);
+  const sizeOfOptionalHeader = buf.readUInt16LE(lfanew + 20);
+  const lines = [`sections=${numSections}`, `sizeOfImage=0x${buf.readUInt32LE(optOff + 56).toString(16)}`];
+  for (let i = 0; i < numSections; i++) {
+    const e = optOff + sizeOfOptionalHeader + i * 40;
+    if (e + 40 > buf.length) { lines.push(`sec ${i}: OUT OF BOUNDS`); continue; }
+    const name = buf.toString("latin1", e, e + 8).replace(/\0+$/, "");
+    lines.push(`sec ${name} vsize=${buf.readUInt32LE(e + 8)} rawsize=${buf.readUInt32LE(e + 16)} rawoff=0x${buf.readUInt32LE(e + 20).toString(16)}`);
+  }
+  if (process.platform === "win32") {
+    const r = spawnSync(exe, [], { encoding: "utf8", timeout: 30_000 });
+    lines.push(`run exit=${r.status}`);
+  }
+  return { status: 0, stdout: lines.join("\n"), stderr: "" };
+};
+runners["native-pe"].baseline = "clean"; // additive shield: stripped == clean
+
+// native-macho runner: structural Mach-O fingerprint (load-command walk:
+// segment extents). Mach-O cannot execute on non-macOS hosts; the stripped
+// slice must be structurally identical to the clean one.
+runners["native-macho"] = (tree) => {
+  const bin = findFile(tree, /^probe-macho$/);
+  if (!bin) return { status: 2, stdout: "no macho", stderr: "" };
+  const buf = readFileSync(bin);
+  if (buf.length < 32) return { status: 2, stdout: "too small", stderr: "" };
+  const magicBE = buf.readUInt32BE(0);
+  const is64 = magicBE === 0xfeedfacf || magicBE === 0xcffaedfe;
+  const isLE = magicBE === 0xcffaedfe || magicBE === 0xcefaedfe;
+  if (!is64 && magicBE !== 0xfeedface && magicBE !== 0xcefaedfe) {
+    return { status: 2, stdout: "bad macho magic", stderr: "" };
+  }
+  const r32 = isLE ? (o) => buf.readUInt32LE(o) : (o) => buf.readUInt32BE(o);
+  const hdrSize = is64 ? 32 : 28;
+  const ncmds = r32(16);
+  const sizeofcmds = r32(20);
+  const lines = [`ncmds=${ncmds}`, `sizeofcmds=${sizeofcmds}`];
+  let cur = hdrSize;
+  for (let i = 0; i < ncmds && cur + 8 <= buf.length; i++) {
+    const cmd = r32(cur);
+    const cmdsize = r32(cur + 4);
+    if (cmdsize < 8 || cur + cmdsize > buf.length) { lines.push(`cmd ${i}: OUT OF BOUNDS`); break; }
+    if (cmd === 0x19 || cmd === 0x1) { // LC_SEGMENT_64 / LC_SEGMENT
+      const seg64 = cmd === 0x19;
+      const name = buf.toString("latin1", cur + 8, cur + 24).replace(/\0.*$/, "");
+      const fileoff = Number(seg64 ? (isLE ? buf.readBigUInt64LE(cur + 40) : buf.readBigUInt64BE(cur + 40)) : r32(cur + 32));
+      const filesize = Number(seg64 ? (isLE ? buf.readBigUInt64LE(cur + 48) : buf.readBigUInt64BE(cur + 48)) : r32(cur + 36));
+      lines.push(`seg ${name} fileoff=${fileoff} filesize=${filesize}`);
+    }
+    cur += cmdsize;
+  }
+  lines.push(`cmdregion-end=${hdrSize + sizeofcmds}`);
+  return { status: 0, stdout: lines.join("\n"), stderr: "" };
+};
+runners["native-macho"].baseline = "clean"; // additive shield: stripped == clean
 
 // WASM runner: instantiate and call zero-arg function exports. BLA's wasm
 // shield floods ~250 decoy export aliases and renames the real export, so the
@@ -538,6 +618,39 @@ function checkAdditiveRemoval(name, strippedDir, stripReport) {
           const s = buf.toString("latin1");
           if (MARKERS.some((m) => s.includes(m))) problems.push(`BLA marker remains in ${p}`);
         }
+      }
+    }
+  }
+  if (name === "native-elf" || name === "native-pe" || name === "native-macho") {
+    // BLA's native shield is additive for unsigned binaries: the appended
+    // trailer / mapped .enclave segment/section is removed byte-exactly, so
+    // the stripped file must equal the clean fixture.
+    const pairs = name === "native-elf"
+      ? [["probe-bin", /^probe-bin$/], ["libprobe.so", /^libprobe\.so$/]]
+      : name === "native-pe" ? [["probe.exe", /\.exe$/]] : [["probe-macho", /^probe-macho$/]];
+    for (const [file, re] of pairs) {
+      const p = findFileLoose(strippedDir, re);
+      if (!p) { problems.push(`${file} missing from stripped tree`); continue; }
+      const buf = readFileSync(p);
+      const s = buf.toString("latin1");
+      if (s.includes("\0.dep-v0\0")) problems.push(`${file}: BLA trailer marker remains`);
+      if (s.includes("enclave_guard.rs")) problems.push(`${file}: BLA rustc decoy lines remain`);
+      if (name === "native-pe" && /\.enclave/.test(s)) problems.push(`${file}: .enclave section name remains`);
+      const cleanPath = join(fixturesRoot, name, "clean", file);
+      if (existsSync(cleanPath)) {
+        if (!buf.equals(readFileSync(cleanPath))) {
+          problems.push(`stripped ${file} differs from clean fixture (additive layers not fully removed or original damaged)`);
+        }
+      }
+      // Structural sanity: the stripped file must still parse as its format.
+      if (name === "native-elf" && (buf.length < 64 || buf[0] !== 0x7f || buf[1] !== 0x45)) {
+        problems.push(`stripped ${file} lost its ELF magic`);
+      }
+      if (name === "native-pe" && (buf.length < 0x40 || buf[0] !== 0x4d || buf[1] !== 0x5a)) {
+        problems.push(`stripped ${file} lost its PE magic`);
+      }
+      if (name === "native-macho" && buf.length < 28) {
+        problems.push(`stripped ${file} is truncated`);
       }
     }
   }
