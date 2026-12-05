@@ -152,6 +152,11 @@ export const CONTENT_SIGNATURES = [
   // ---- format: native ----
   { id: "fmt.native-seal-commitment", weight: 5, kind: "string", value: "seal-commitment", cat: "format:native", note: "BLA native seal commitment" },
   { id: "fmt.decoy-offset-table", weight: 5, kind: "string", value: "decoy-offset-table", cat: "format:native", note: "BLA native decoy offset table" },
+  // BLA's Electron fuse decoy overflow: 34 × (fuse sentinel + V1 wire header +
+  // DECOY-state wire). States 1-6 are fixed (010011), state 7 is always DECOY
+  // '9' — a real Electron fuse wire only ever carries 0/1/r, so this regex
+  // never fires on a genuine binary. Ground-truthed from BLA 3.8.0 output.
+  { id: "fmt.native-electron-fuse-decoy", weight: 6, kind: "regex", value: "dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX\\x01\\x080100119", cat: "format:native", note: "BLA Electron fuse decoy sentinel overflow (DECOY-state wire)" },
 
   // ---- runtime self-seal ----
   { id: "rt.self-seal", weight: 5, kind: "string", value: "self-seal-not-enabled", cat: "runtime", note: "BLA self-seal runtime marker" },

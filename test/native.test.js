@@ -259,15 +259,26 @@ function hardenElfInjection(clean, { is64 = true, withPhdr = true, payload = Buf
   return out;
 }
 
-/** BLA-style EOF trailer: marker + rustc decoy lines + canary block. */
-function blaTrailer(extra = 0) {
+/** BLA-style EOF trailer: marker + rustc decoy lines + canary block.
+ *  `sentinels` inserts a decoy fuse-sentinel overflow block (BLA's real
+ *  trailer carries 34 of these between the rustc lines and the canaries). */
+function blaTrailer(extra = 0, sentinels = null) {
   const marker = Buffer.from("\0.dep-v0\0", "latin1");
   const rustc = Buffer.from(
     Array.from({ length: 5 }, (_, i) => `/rustc/000000000000000000000000000000000000000${i}/library/core/src/enclave_guard.rs`).join("\0") + "\0",
   );
   const canary = Buffer.from("PROTECTED_CANARY_CREDENTIAL=deadbeef\nTRANSPORT_ENDPOINT=10.0.0.1:443\n");
   const filler = Buffer.alloc(extra, 0x41);
-  return Buffer.concat([marker, rustc, filler, canary]);
+  return Buffer.concat([marker, rustc, sentinels ?? Buffer.alloc(0), filler, canary]);
+}
+
+/** BLA decoy fuse sentinel overflow: n × (sentinel + V1 wire header +
+ *  DECOY-state wire). Ground-truthed from BLA 3.8.0 buildDecoyElectronFuseSentinels:
+ *  states 1-6 fixed 010011, state 7 DECOY '9', state 8 DECOY '9' or REMOVED 'r'. */
+function blaDecoySentinels(count = 34) {
+  const sentinel = Buffer.from("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX", "ascii");
+  const wire = Buffer.from([0x01, 0x08, 0x30, 0x31, 0x30, 0x30, 0x31, 0x31, 0x39, 0x39]);
+  return Buffer.concat(Array.from({ length: count }, () => Buffer.concat([sentinel, wire])));
 }
 
 // ---------------------------------------------------------------------------
@@ -389,6 +400,22 @@ describe("native stripper — ELF", () => {
     assert.ok(res.text, "expected stripped output");
     assert.ok(res.text.equals(clean));
     assert.equal(res.removed[0].kind, "eof-trailer");
+  });
+
+  test("decoy fuse sentinel overflow removed byte-exact", () => {
+    // BLA's real trailer carries 34 DECOY-state fuse sentinels (the REA
+    // maximumSentinelsPerSlice=32 overflow). Truncation at the marker must
+    // remove the whole block — no sentinel bytes may survive.
+    const clean = buildElf({});
+    const hardened = Buffer.concat([clean, blaTrailer(0, blaDecoySentinels(34))]);
+    const res = stripNative(hardened, { format: "elf" });
+    assert.ok(res.text, "expected stripped output");
+    assert.ok(res.text.equals(clean));
+    assert.equal(res.removed[0].kind, "eof-trailer");
+    assert.ok(
+      !res.text.includes(Buffer.from("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX", "ascii")),
+      "no fuse sentinel may survive stripping",
+    );
   });
 
   test("marker inside section data does NOT trigger removal (structural gate)", () => {

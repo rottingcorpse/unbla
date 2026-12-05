@@ -115,4 +115,41 @@ describe("detector — synthetic signatures", () => {
       fsMod.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("Electron fuse DECOY wire is detected; a real fuse wire is not", () => {
+    // BLA's decoy overflow wire: sentinel + V1 header + states 0100119 + tail.
+    // A genuine Electron fuse wire only ever carries states 0/1/r, never '9'.
+    const dir = fsMod.mkdtempSync(join(tmpdir(), "unbla-fuse-"));
+    const sentinel = "dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX";
+    const decoyWire = Buffer.concat([
+      Buffer.from(sentinel, "ascii"),
+      Buffer.from([0x01, 0x08, 0x30, 0x31, 0x30, 0x30, 0x31, 0x31, 0x39, 0x39]),
+    ]);
+    const realWire = Buffer.concat([
+      Buffer.from(sentinel, "ascii"),
+      Buffer.from([0x01, 0x08, 0x30, 0x31, 0x30, 0x30, 0x31, 0x31, 0x30, 0x31]),
+    ]);
+    fsMod.writeFileSync(join(dir, "app-decoy.bin"), Buffer.concat([Buffer.alloc(64, 0x41), decoyWire]));
+    fsMod.writeFileSync(join(dir, "app-real.bin"), Buffer.concat([Buffer.alloc(64, 0x41), realWire]));
+    try {
+      const { status, report } = runDetect(dir);
+      assert.equal(status, 2, `expected exit 2 (detected), got ${status}`);
+      const decoy = (report?.results || []).find((f) => f.rel === "app-decoy.bin");
+      const real = (report?.results || []).find((f) => f.rel === "app-real.bin");
+      assert.ok(decoy, "decoy file must be scanned");
+      assert.ok(
+        (decoy.matches || []).some((m) => m.id === "fmt.native-electron-fuse-decoy"),
+        "fmt.native-electron-fuse-decoy must fire on BLA's DECOY wire",
+      );
+      assert.match(decoy.verdict, /^(confirmed|likely)$/);
+      assert.ok(real, "real-wire file must be scanned");
+      assert.ok(
+        !(real.matches || []).some((m) => m.id === "fmt.native-electron-fuse-decoy"),
+        "a real fuse wire must not fire the DECOY signature",
+      );
+      assert.equal(real.verdict, "clean");
+    } finally {
+      fsMod.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

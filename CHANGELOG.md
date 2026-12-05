@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-06
+
+### Added
+
+- **Electron fuse decoy-overflow detection + strip proof.** BLA's native
+  shield plants 34 DECOY-state fuse sentinels (`dL7pKGdn…` + V1 wire header +
+  states `0100119`) to trip REA's `maximumSentinelsPerSlice = 32` limit; they
+  ride inside the mapped `.enclave` segment/section, the PE slack plant, or the
+  EOF trailer. Ground-truthed against a real BLA 3.8.0 harden run: `strip`
+  already removes them byte-exactly on every path (trailer truncation restores
+  the original size exactly and the binary runs), but nothing pinned the
+  sentinel block at unit level and `detect` only caught these artifacts via
+  chaff/canary collateral. Now: `fmt.native-electron-fuse-decoy` regex
+  signature (matches BLA's emitted DECOY wire; a real fuse wire only carries
+  states 0/1/r, never '9', so genuine Electron binaries never fire it), a
+  native unit test asserting 34 sentinels leave no trace after stripping, a
+  detect test (decoy wire fires / real wire stays clean), and a hardrail pinning
+  the regex to both ground truths. Investigation note: BLA's in-place fuse-wire
+  flip (`hardenElectronFusesWithContext`) is library-only — the shipped harden
+  pipeline never passes `electronHardeningContext`, so there is no wire mutation
+  to reverse.
+
 ## [0.7.3] - 2026-12-06
 
 ### Fixed

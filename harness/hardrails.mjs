@@ -143,6 +143,20 @@ console.log("\n[1] signature DB");
       if (!re.test(name)) bad.push(`file.bla-manifest misses real naming: ${name}`);
     }
   }
+  // BLA's Electron fuse decoy overflow (34 × sentinel + DECOY-state wire) is
+  // the distinctive native-shield marker. The DB regex must match the wire
+  // BLA 3.8.0 actually emits and must NOT match a real fuse wire — genuine
+  // Electron wires only carry states 0/1/r, never DECOY '9'.
+  const fuseSig = all.find((s) => s.id === "fmt.native-electron-fuse-decoy");
+  if (fuseSig) {
+    const re = fuseSig.value instanceof RegExp ? fuseSig.value : new RegExp(fuseSig.value);
+    const decoyWire = "dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX\x01\x0801001199";
+    const realWire = "dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX\x01\x0801001101";
+    if (!re.test(decoyWire)) bad.push("fmt.native-electron-fuse-decoy misses BLA's emitted DECOY wire");
+    if (re.test(realWire)) bad.push("fmt.native-electron-fuse-decoy false-positives on a real fuse wire");
+  } else {
+    bad.push("fmt.native-electron-fuse-decoy missing from DB");
+  }
   rail("signature ids unique + fields valid", bad.length === 0, bad.slice(0, 3).join("; "));
   rail("schema version is integer", Number.isInteger(SIGNATURE_SCHEMA_VERSION));
   rail("VALIDATED_FOR has semver blaVersion", /^\d+\.\d+\.\d+/.test(VALIDATED_FOR.blaVersion || ""), VALIDATED_FOR.blaVersion);
