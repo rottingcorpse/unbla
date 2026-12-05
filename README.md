@@ -39,6 +39,30 @@ register-machine obfuscation — is reported honestly as **residual** or
 
 Exit codes: `0` success · `1` usage/IO error · `2` detect found protection.
 
+## Recovery matrix
+
+What `strip` gets back, per format. **Recovered** = the original comes back
+intact. **Residual** = BLA layers that can't be undone statically are named in
+the report — never faked, never silently dropped. **Sealed** = an integrity
+binding rejects any modification; reported honestly, not forced.
+
+| Format | Status | Notes |
+| --- | --- | --- |
+| JS / TS / JSX / HTML / JSON | recovered | decoys, dead code, string encryption (incl. TS/JSX), honey source maps |
+| Python | recovered | decoy manifests + tarpits; in-body woven calls reported as residual |
+| WASM | recovered* | custom sections + export flood; *export **renames** need BLA's rename map |
+| ASAR | recovered* | decoy entries + integrity recompute; `unpacked` entries preserved |
+| SQLite / GGUF / safetensors | recovered | honey tables, trap columns, decoy metadata |
+| EVM / PTX / BEAM | recovered | trailer + padding, tarpit kernels, decoy chunks/atoms |
+| plist (XML) | recovered | decoy keys; **binary** plists are report-only |
+| Native ELF/PE/Mach-O, DEX, PYC, JVM, UF2, pcap, … | residual | report-only today — but BLA's layers here are largely **additive**; see the plan below |
+| Sealed artifacts (self-seal) | sealed | integrity binding rejects modification |
+
+Most report-only rows are additive in BLA's own source (it appends decoy
+structures and preserves the original bytes), so several are invertible. The
+full picture — what's recoverable, what genuinely isn't, and the tiered plan to
+invert the matrix — is in **[ROADMAP.md](ROADMAP.md)**.
+
 ## MCP server
 
 `unbla-mcp` exposes the same two operations as an MCP server for agents:
