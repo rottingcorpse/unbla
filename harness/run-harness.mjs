@@ -217,6 +217,59 @@ if (hasPtxas) {
   );
 }
 
+// SQLite runner: query the database with python3's sqlite3. BLA's additive
+// layers (honey tables) are observable, so the honest baseline is the CLEAN
+// tree: the stripped database must return exactly the clean data.
+runners["sqlite-products"] = Object.assign(
+  (tree) => {
+    const db = findFile(tree, /\.sqlite$/);
+    if (!db) return { status: 2, stdout: "no sqlite db", stderr: "" };
+    const script = [
+      "import sqlite3, sys",
+      "db = sqlite3.connect(sys.argv[1])",
+      "tables = [r[0] for r in db.execute(\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\")]",
+      "print('tables:', tables)",
+      "rows = list(db.execute('SELECT * FROM products ORDER BY id'))",
+      "print('products:', rows)",
+    ].join("\n");
+    const r = spawnSync("python3", ["-c", script, db], { encoding: "utf8", timeout: 30_000 });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
+
+// safetensors runner: parse the header, print it canonically + hash the data
+// section. BLA grafts `bla.`/`enclave.` metadata keys and an
+// `enclave_topology_seal` property onto tensor descriptors; the stripped model
+// must present exactly the clean header and byte-identical tensor data.
+runners["safetensors-model"] = Object.assign(
+  (tree) => {
+    const model = findFile(tree, /\.safetensors$/);
+    if (!model) return { status: 2, stdout: "no safetensors model", stderr: "" };
+    const script = [
+      "import json, struct, hashlib, sys",
+      "buf = open(sys.argv[1], 'rb').read()",
+      "hlen = struct.unpack('<Q', buf[:8])[0]",
+      "header = json.loads(buf[8:8+hlen])",
+      "print(json.dumps(header, sort_keys=True))",
+      "print('data sha256:', hashlib.sha256(buf[8+hlen:]).hexdigest())",
+    ].join("\n");
+    const r = spawnSync("python3", ["-c", script, model], { encoding: "utf8", timeout: 30_000 });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
+
+// native-elf runner: execute the binary. The ELF stripper is report-only
+// (compiled-artifact protections are transformative), so strip passes the
+// bytes through — the check proves the pass-through never breaks the app.
+runners["native-elf"] = (tree) => {
+  const bin = findFile(tree, /^probe-bin$/);
+  if (!bin) return { status: 2, stdout: "no binary", stderr: "" };
+  const r = spawnSync(bin, [], { encoding: "utf8", timeout: 30_000 });
+  return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+};
+
 function isIntegrityRejection(res) {
   const text = (res.stdout || "") + (res.stderr || "");
   return /integrity binding mismatch|self-seal|seal verification failed|hash mismatch/i.test(text);
