@@ -91,6 +91,15 @@ format allows it, e.g. BEAM via erlang, EVM via @ethereumjs/vm, PTX via ptxas;
 UF2 firmware, libpcap captures and unsigned ELF/PE/Mach-O binaries come back
 byte-identical to the clean image).
 
+## Release
+
+Releases are git-only — there is no npm publish. The cycle: gates green
+(`npm test` · `npm run harness` · `npm run hardrails --deep`) → bump
+`package.json` → CHANGELOG entry + link refs → README counts if they changed →
+commit & push → cut an **annotated** tag `vX.Y.Z` and push it. `npm run
+hardrails` fails any published version that lacks its tag. Full checklist in
+[AGENTS.md](AGENTS.md).
+
 ## Donations
 If this tool saves you time, tips are welcome (Monero, XMR):
 ```

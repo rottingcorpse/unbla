@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   have an annotated `v<version>` tag; an unpublished local bump is exempt,
   because the tag is cut after the push. v0.7.7 is tagged (`a7774f8`), so the
   rail holds and the gate now runs 47 rails.
+- **Release cycle documented for agents and humans.** New `AGENTS.md` carries
+  the standard release checklist (gates → bump → CHANGELOG + link refs →
+  README counts → push → annotated tag → hardrails re-check) plus the ground
+  rules and the BLA-update cycle; the README gained a short Release section
+  pointing at it. The ritual is now written down, not just enforced.
 
 ## [0.7.7] - 2026-12-06
 
