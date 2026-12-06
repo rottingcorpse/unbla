@@ -284,6 +284,46 @@ describe("pcap stripper", () => {
     assert.match(res.residual, /only of 2 BLA decoy packet/);
   });
 
+  // BLA 3.8.1 made the pcap shield honest about what it does not touch:
+  // `protectPcapCaptureBuffer` returns `applied:false` with a `skipReason`
+  // when the link type is not Ethernet or the snaplen is 0, and the protector
+  // reports that as a skip instead of a patched section. Those captures come
+  // back byte-exact, so unbla must leave them byte-exact too — and must not
+  // delete a flood-shaped frame that BLA could never have planted there.
+  test("non-Ethernet capture (BLA passes it through) strips byte-identically", () => {
+    // Linux SLL (linktype 113): BLA's record framing is Ethernet-specific.
+    const sll = Buffer.concat([
+      pcapGlobal({ linkType: 113 }),
+      pcapRecord(Buffer.concat([Buffer.alloc(16), Buffer.from("sll probe payload")])),
+      pcapRecord(benignFrame("dns query payload")),
+    ]);
+    const res = stripPcap(sll);
+    assert.equal(res.text, undefined, "BLA leaves this shape byte-exact — unbla must not rewrite it");
+    assert.deepEqual(res.removed, []);
+  });
+
+  test("zero-snaplen capture (BLA passes it through) strips byte-identically", () => {
+    const cap = Buffer.concat([
+      pcapGlobal({ snaplen: 0 }),
+      pcapRecord(benignFrame("GET /probe HTTP/1.1")),
+    ]);
+    const res = stripPcap(cap);
+    assert.equal(res.text, undefined);
+    assert.deepEqual(res.removed, []);
+  });
+
+  test("answer-flood frame on a non-Ethernet capture is kept, not deleted", () => {
+    // Same DNS answer-flood shape BLA plants, but riding an SLL capture where
+    // BLA's shield never writes. Deleting it would destroy genuine traffic.
+    const sllCap = Buffer.concat([
+      pcapGlobal({ linkType: 113 }),
+      pcapRecord(Buffer.concat([Buffer.alloc(16), floodFrame()])),
+    ]);
+    const res = stripPcap(sllCap);
+    assert.equal(res.text, undefined, "a flood frame outside Ethernet is not a BLA decoy here");
+    assert.ok(!res.removed.some((r) => r.kind === "pcap-answer-flood-packet"));
+  });
+
   test("interleaved decoys do not disturb original record order", () => {
     const clean = cleanPcap();
     // decoy between the two original records

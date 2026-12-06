@@ -170,6 +170,23 @@ test("stripBinaryReport — markers reported, bytes copied through", () => {
   assert.ok(/BLA_PROTECTED/.test(r.residual || ""), "marker named in residual");
 });
 
+// BLA 3.8.1 stopped truncating a `.pyc` from a guessed offset when its sidecar
+// note marker is not a framed record ("the marker is not ours — truncating
+// would delete the tail of the marshaled code object"). unbla has always
+// passed `.pyc` bytes through unchanged, so the two now agree by construction;
+// this pins unbla's half so a future "helpful" truncation cannot slip in.
+test("stripBinaryReport — a .pyc with a lookalike note marker is never truncated", () => {
+  const body = Buffer.from("marshaled code object payload\u0000tail", "latin1");
+  const pyc = Buffer.concat([
+    Buffer.from([0x61, 0x0d, 0x0d, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    Buffer.from("BLA-SIDECAR note marker", "latin1"),
+    body,
+  ]);
+  const r = stripBinaryReport(pyc, { filename: "mod.pyc", format: "pyc" });
+  assert.equal(r.text, undefined, "report-only: bytes copied through");
+  assert.deepEqual(r.removed, [], "nothing claimed removed");
+});
+
 // ---------------------------------------------------------------------------
 // javascript — coupled-decode resolution (Phase R, opt-in)
 // ---------------------------------------------------------------------------

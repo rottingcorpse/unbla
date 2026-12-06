@@ -7,6 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-06
+
+### Changed
+
+- **Re-validated against BLA 3.8.1.** `VALIDATED_FOR.blaVersion` moves
+  3.8.0 → 3.8.1 and every fixture family is regenerated from a BLA 3.8.1 build
+  (`bla-agents-3.8.1`, main@63f74a0, PRs #436–#457). Marker drift is zero in
+  both directions — no new BLA protection marker and none removed — and no new
+  format shield ships, so no stripper gained a format. Ground-truthed beyond
+  the fixtures with three real 3.8.1 runs: a `--self-seal` JS pair, a
+  `--sidecar-entangle` Python+SQLite tree (stripped output still runs, same
+  stdout as hardened), and a non-Ethernet capture.
+
+### Added
+
+- **pcap pass-through contract pinned (BLA 3.8.1).** BLA's pcap shield now
+  reports honestly about what it does not touch: `protectPcapCaptureBuffer`
+  returns `applied:false` with a `skipReason` when the link type is not
+  Ethernet or the snaplen is 0, and the protector logs a skip instead of a
+  patched section. Those captures come back byte-exact, and unbla already
+  treated them that way — three unit tests now pin it: a Linux-SLL capture and
+  a zero-snaplen capture strip byte-identically, and an answer-flood-shaped
+  frame riding a non-Ethernet capture is **kept** (BLA never plants one there,
+  so deleting it would destroy genuine traffic).
+
+### Investigation notes (BLA 3.8.1 — no unbla change required)
+
+- **self-seal soft sentinel.** BLA replaced the soft-mode measure function's
+  unmeasurable-seal value `digest = 0` with `digest = 0x40000100`, so a failed
+  measurement no longer reads as a stripped binding to ast-shield. unbla's
+  parity is a comparison flip and is sentinel-agnostic. The catch-block form is
+  library-only — the shipped harden pipeline always passes
+  `hardFailOnSiblingMismatch: true` — while the `if (digest === 0)` normalization
+  does ship; both shapes are now pinned so a future key on `digest = 0` cannot
+  slip in unnoticed.
+- **`.pyc` note marker.** BLA stopped truncating a `.pyc` from a guessed offset
+  when the marker is not a framed record. unbla has always passed `.pyc` bytes
+  through unchanged, so the tools now agree by construction; the passthrough is
+  pinned by a unit test.
+- **SQLite sidecar short-write helper.** BLA's generated Python loader grew an
+  `_sc_write_all_<tag>` helper. It is additive inside the snippet and unbla
+  flips the surrounding comparison, so behaviour is unchanged — confirmed
+  against a real 3.8.1 entangled tree.
+- **Remaining 3.8.1 diffs** (DEX MUTF-8 chunked decode, exclude-glob
+  catastrophic backtracking, output-registry fingerprinting, auditor
+  unreadable-directory handling, EIP-170 warning, lint/report honesty) are
+  BLA-internal tooling or report text; none emits a new artifact shape.
+
+### Fixed
+
+- **Harness no longer leaks its work root on an aborted run.** A fixture that
+  threw — or a full temp filesystem — left hundreds of MiB of unpacked/stripped
+  trees behind, and the next run then failed `strip` with a bare
+  `Unknown system error -122` that read like a stripper bug. The work root is
+  now removed on every exit path (including SIGINT/SIGTERM) unless `--keep`.
+- README's verification block quoted stale counts (192 tests / 22 families);
+  it now reads 226 tests / 24 families.
+
+
 ## [0.7.6] - 2026-12-06
 
 ### Changed

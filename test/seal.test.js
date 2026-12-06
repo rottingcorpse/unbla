@@ -123,6 +123,53 @@ describe("seal parity — comparison flips", () => {
     assert.match(r.text, /digest = 0xffffffff;/);
   });
 
+  // BLA 3.8.1 replaced the soft-mode measure function's unmeasurable-seal
+  // sentinel `digest = 0` with `digest = 0x40000100`, so a failed measurement
+  // no longer looks like a stripped binding to ast-shield. unbla's parity is a
+  // comparison flip and is therefore sentinel-agnostic — but only for as long
+  // as nothing keys on the old `digest = 0`. These pin both halves against the
+  // shapes BLA actually emits: the shipped `if (digest === 0)` normalization
+  // (present in real `bla harden --self-seal` output) and the soft catch-block
+  // sentinel (library-only today — the shipped pipeline always passes
+  // `hardFailOnSiblingMismatch: true`). Either way the gate flips and BLA's
+  // sentinel bytes are left exactly as BLA wrote them.
+  test("shipped self-seal sentinel 0x40000100: gate flips, sentinel untouched", () => {
+    const src = [
+      'var selfExpected = "b".repeat(64);',
+      "if (selfExpected !== _ph) {",
+      "  if (!/^[0-9a-f]{64}$/.test(selfExpected) || (selfPath && !selfBuf)) {",
+      '    throw new Error("integrity check failed");',
+      "  } else if (selfBuf) {",
+      '    if (_mkHash().update(_canon).digest("hex") !== selfExpected) {',
+      '      throw new Error("integrity check failed");',
+      "    }",
+      "  }",
+      "}",
+      "    var hex = h.digest(\"hex\");",
+      "    digest = (parseInt(hex.slice(0, 8), 16) & 0xffffff00) >>> 0;",
+      "    if (digest === 0) digest = 0x40000100;",
+    ].join("\n");
+    const r = neutralizeIntegrityGates(src);
+    assert.equal(r.patches, 1, "only the self-digest comparison flips");
+    assert.doesNotMatch(r.text, /\.digest\("hex"\) !== selfExpected/);
+    assert.match(r.text, /if \(digest === 0\) digest = 0x40000100;/, "BLA's sentinel is not unbla's to rewrite");
+  });
+
+  test("soft catch-block sentinel 0x40000100 (BLA 3.8.1): gate flips, sentinel kept", () => {
+    const src = [
+      'var selfExpected = "b".repeat(64);',
+      "  } catch (_e4) {",
+      '    if (_e4 && _e4.message === "integrity check failed") throw _e4;',
+      "    digest = 0x40000100;",
+      "  }",
+    ].join("\n");
+    const r = neutralizeIntegrityGates(src);
+    // No comparison to flip here — the file must pass through byte-exact.
+    assert.equal(r.patches, 0);
+    assert.equal(r.text, src);
+    assert.match(r.text, /digest = 0x40000100;/);
+  });
+
   test("all three families in one file: counts add up", () => {
     const src = [
       'var __expected = "a".repeat(64);',

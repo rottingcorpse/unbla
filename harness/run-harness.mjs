@@ -36,6 +36,16 @@ const fixturesRoot = resolve(argIdx > -1 ? process.argv[argIdx + 1] : join(here,
 const keep = process.argv.includes("--keep");
 const workRoot = mkdtempSync(join(tmpdir(), "unbla-harness-"));
 
+// The work root holds every fixture's unpacked + stripped tree, so an aborted
+// run (a fixture that throws, a full temp filesystem) would otherwise leave
+// hundreds of MiB behind — and the next run then fails on ENOSPC/EDQUOT for a
+// reason that looks like a stripper bug. Clean up on any exit path.
+if (!process.argv.includes("--keep")) {
+  const cleanup = () => { try { rmSync(workRoot, { recursive: true, force: true }); } catch { /* best effort */ } };
+  process.on("exit", cleanup);
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { cleanup(); process.exit(1); });
+}
+
 // ---------------------------------------------------------------------------
 // result plumbing
 // ---------------------------------------------------------------------------
