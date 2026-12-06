@@ -396,6 +396,66 @@ console.log("\n[7] docs + package");
 }
 
 // ---------------------------------------------------------------------------
+// [8] release ritual — a released version is tagged
+// ---------------------------------------------------------------------------
+// This was maintainer habit, never a rule: every release commit carried an
+// annotated tag (v0.4.0 … v0.7.6) and nothing checked it, so v0.7.7 shipped
+// untagged. The rail below makes the convention self-enforcing.
+//
+// Only *released* trees are checked. `package.json` carries the version a
+// commit would ship, and the tag is cut after the commit — so a missing tag on
+// an unpushed bump is normal mid-release. The rail therefore only fires when
+// the bump has actually landed on the remote (`origin/master`), which is
+// exactly the state where a forgotten tag is a real defect.
+console.log("\n[8] release ritual");
+{
+  const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+  const version = pkg.version || "";
+  const git = (...args) => {
+    const r = spawnSync("git", args, { cwd: repoRoot, encoding: "utf8", timeout: 30_000 });
+    return r.status === 0 ? (r.stdout || "").trim() : null;
+  };
+
+  if (git("rev-parse", "--git-dir") === null) {
+    rail("release ritual checkable (git repo)", false, "not a git checkout — cannot verify the tag");
+  } else {
+    const remoteHas = git("rev-parse", "--verify", "--quiet", "origin/master");
+    if (remoteHas === null) {
+      // No remote-tracking ref (fresh clone without fetch, or no remote): the
+      // bump may not be published yet, so there is nothing to enforce.
+      rail("release ritual: version published, so a tag is required", true, "origin/master not reachable — skipped");
+    } else {
+      // Does the published tree already carry this version?
+      const published = git("show", "origin/master:package.json");
+      let publishedVersion = "";
+      try { publishedVersion = JSON.parse(published).version || ""; } catch { /* unparseable */ }
+
+      const localTags = (git("tag", "--list") || "").split("\n").map((t) => t.trim()).filter(Boolean);
+      const hasTag = localTags.includes(`v${version}`);
+      const annotated = hasTag && git("cat-file", "-t", `v${version}`) === "tag";
+
+      if (publishedVersion !== version) {
+        rail(
+          "release ritual: unpublished bump needs no tag yet",
+          true,
+          `origin/master is at ${publishedVersion || "?"}, local is ${version} — tag comes after the push`,
+        );
+      } else if (!hasTag) {
+        rail(
+          `release ritual: v${version} is published but has no tag`,
+          false,
+          "cut it with: git tag -a " + `v${version}` + " -m \"v" + version + "\" && git push origin " + `v${version}`,
+        );
+      } else if (!annotated) {
+        rail(`release ritual: v${version} tag is annotated`, false, "lightweight tag — this repo cuts annotated tags");
+      } else {
+        rail(`release ritual: v${version} is tagged (annotated) and published`, true);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // deep mode: run the real verification stack
 // ---------------------------------------------------------------------------
 if (deep) {

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Release ritual rail (hardrails `[8]`).** Every released version carried an
+  annotated tag by maintainer habit — nothing checked it, and v0.7.7 was
+  tagged only after the fact. `hardrails` now enforces the convention: once
+  `origin/master` carries the local `package.json` version, that version must
+  have an annotated `v<version>` tag; an unpublished local bump is exempt,
+  because the tag is cut after the push. v0.7.7 is tagged (`a7774f8`), so the
+  rail holds and the gate now runs 47 rails.
+
 ## [0.7.7] - 2026-12-06
 
 ### Changed
