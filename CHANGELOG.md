@@ -430,7 +430,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.7.7...HEAD
+[0.7.7]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.7
+[0.7.6]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.6
+[0.7.5]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.5
+[0.7.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.4
+[0.7.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.3
+[0.7.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.2
+[0.7.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.1
+[0.7.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.0
+[0.6.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.6.0
 [0.5.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.4.0
 [0.3.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.3.1
