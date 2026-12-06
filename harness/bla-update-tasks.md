@@ -1,6 +1,6 @@
 # BLA update task list
 
-Generated: 2026-12-05T20:38:04.617Z
+Generated: 2026-12-06T09:32:31.753Z
 - latest bla-agents: **3.8.0**
 - unbla validated for: **3.8.0**
 - behind: **no**
