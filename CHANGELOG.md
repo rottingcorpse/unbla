@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-12
+
 ### Added
 
 - **Release ritual rail (hardrails `[8]`).** Every released version carried an
@@ -21,6 +23,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   README counts → push → annotated tag → hardrails re-check) plus the ground
   rules and the BLA-update cycle; the README gained a short Release section
   pointing at it. The ritual is now written down, not just enforced.
+
+### Changed
+
+- **Re-validated against BLA 3.10.4.** `VALIDATED_FOR.blaVersion` moves
+  3.8.1 → 3.10.4 and every fixture family is regenerated from a BLA 3.10.4
+  build (`bla-agents-3.10.4`, main@349bc96, PRs #458–#561 — roughly 100
+  merged PRs across 3.9.0 → 3.10.4). Marker drift is zero in both directions
+  (30/30 BLA markers known to unbla, 0 new, 0 gone) and no new format shield
+  ships, so no stripper gained a format. 226 unit tests, 120 harness checks
+  and 50 deep rails green against the regenerated fixtures.
+
+### Investigation notes (BLA 3.10.4 — no unbla change required)
+
+- **encrypt-strings odd additive term (#538).** BLA now draws the per-entry
+  keystream multiplier `a` odd so two table rows a keystream-length apart can
+  no longer share a byte-0 pad. The mix constants (s1, s2, a, b) are
+  wildcoded into the generated decoder and unbla extracts them from the
+  function source by regex — it never re-derives them from the seed — so the
+  derivation change is transparent.
+- **JS shield seed identifier collisions (#529).** The injected `runtimeSeed*`
+  / `runtimeEpoch*` bindings are now drawn clear of every identifier in the
+  customer program, so their names are no longer fixed per seed. unbla's
+  coupled-decode phase evaluates the decoder together with the file's own
+  top-level declarations in a sandbox — name-agnostic by construction.
+- **Python octal escape fidelity (#517).** BLA's *source-literal* parser keeps
+  `\400`–`\777` escapes at their full code point instead of truncating to one
+  byte when XOR-encoding customer strings. The encoding scheme unbla decodes
+  is unchanged; only which character BLA extracts from the source was fixed.
+- **Browser WASM sidecar loader (#459, #501).** The browser-safe sidecar
+  loader hook is a host-opt-in package-root export — `harden`/`protect` never
+  emit it into an artifact — so there is nothing new to strip. Its fail-closed
+  behaviour on stripped sidecar notes is BLA's intended runtime contract.
+- **ASAR sidecar module extraction (#458, batch #468).** Internal refactor
+  into `sidecar-loaders/asar.ts` with re-exports kept; artifact shapes
+  unchanged.
+- **The remaining ~90 PRs** are BLA-internal lint/detect/audit/verify honesty
+  fixes (walk cut-off reporting, bounded reads, SARIF levels, unreadable
+  artifacts), CLI gating (`--fail-under` #513, dry-run validation #486/#541),
+  terminal sanitization, and report text. None emits a new artifact shape;
+  `sync-signatures` against the 3.10.4 source confirms 0 new / 0 gone
+  markers.
 
 ## [0.7.7] - 2026-12-06
 
@@ -445,7 +488,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.7.7...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.0
 [0.7.7]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.7
 [0.7.6]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.6
 [0.7.5]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.5
