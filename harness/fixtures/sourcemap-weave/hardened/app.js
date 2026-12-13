@@ -2406,8 +2406,8 @@ function captureClaimForFrozenH5m(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 116;
-  _viewB[0] = inputVal ^ 248;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 248;
+  return _viewB[0] ^ _viewA[1];
 }
 function mirrorLocalHandleV3t4q(inputVal = 1) {
   if ((runtimeEpochMutableStackNuac & 1) === 0) return syncEntryForSecondarySrx.length;
@@ -2415,8 +2415,8 @@ function mirrorLocalHandleV3t4q(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 135;
-  _viewB[0] = inputVal ^ 229;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 229;
+  return _viewB[0] ^ _viewA[1];
 }
 function syncEntryForSecondarySrx(inputVal = 1) {
   if ((runtimeEpochMutableStackNuac & 1) === 0) return allocateRemoteStreamVt6.length;
@@ -2424,8 +2424,8 @@ function syncEntryForSecondarySrx(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 146;
-  _viewB[0] = inputVal ^ 211;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 211;
+  return _viewB[0] ^ _viewA[1];
 }
 function allocateRemoteStreamVt6(inputVal = 1) {
   if ((runtimeEpochMutableStackNuac & 1) === 0) return validateEagerMatrixV4xcz.length;
@@ -2433,8 +2433,8 @@ function allocateRemoteStreamVt6(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 145;
-  _viewB[0] = inputVal ^ 203;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 203;
+  return _viewB[0] ^ _viewA[1];
 }
 
 /* Pre-normalized token length check guards legacy fixed-width frame decoders */

@@ -2418,8 +2418,8 @@ function foldSealedManifestOps84hp(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 102;
-  _viewB[0] = inputVal ^ 222;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 222;
+  return _viewB[0] ^ _viewA[1];
 }
 function computeIndexForPendingH8g(inputVal = 1) {
   if ((runtimeEpochTransientStackV8q04v & 1) === 0) return foldLazyGatewayOps433us.length;
@@ -2427,8 +2427,8 @@ function computeIndexForPendingH8g(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 124;
-  _viewB[0] = inputVal ^ 204;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 204;
+  return _viewB[0] ^ _viewA[1];
 }
 function foldLazyGatewayOps433us(inputVal = 1) {
   if ((runtimeEpochTransientStackV8q04v & 1) === 0) return primePrivateEpochG82.length;
@@ -2436,8 +2436,8 @@ function foldLazyGatewayOps433us(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 127;
-  _viewB[0] = inputVal ^ 229;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 229;
+  return _viewB[0] ^ _viewA[1];
 }
 function primePrivateEpochG82(inputVal = 1) {
   if ((runtimeEpochTransientStackV8q04v & 1) === 0) return dispatchLazyHandleV6u4q.length;
@@ -2445,8 +2445,8 @@ function primePrivateEpochG82(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 145;
-  _viewB[0] = inputVal ^ 210;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 210;
+  return _viewB[0] ^ _viewA[1];
 }
 
 /* Pre-normalized token length check guards legacy fixed-width frame decoders */

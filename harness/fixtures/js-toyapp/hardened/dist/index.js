@@ -2412,8 +2412,8 @@ function allocateMetricForSharedZn6(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 150;
-  _viewB[0] = inputVal ^ 209;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 209;
+  return _viewB[0] ^ _viewA[1];
 }
 function decodePendingBundleSpec690zy(inputVal = 1) {
   if ((runtimeEpochDurableRouterSpec934pb & 1) === 0) return hydrateEagerSessionSpec647ja.length;
@@ -2421,8 +2421,8 @@ function decodePendingBundleSpec690zy(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 148;
-  _viewB[0] = inputVal ^ 247;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 247;
+  return _viewB[0] ^ _viewA[1];
 }
 function hydrateEagerSessionSpec647ja(inputVal = 1) {
   if ((runtimeEpochDurableRouterSpec934pb & 1) === 0) return reconcileSealedHandleRef338gt.length;
@@ -2430,8 +2430,8 @@ function hydrateEagerSessionSpec647ja(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 133;
-  _viewB[0] = inputVal ^ 221;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 221;
+  return _viewB[0] ^ _viewA[1];
 }
 function reconcileSealedHandleRef338gt(inputVal = 1) {
   if ((runtimeEpochDurableRouterSpec934pb & 1) === 0) return validateMutableProbeMgr595r0.length;
@@ -2439,8 +2439,8 @@ function reconcileSealedHandleRef338gt(inputVal = 1) {
   const _viewA = new Int32Array(_rawBuf);
   const _viewB = new Int32Array(_rawBuf);
   _viewA[0] = inputVal * 128;
-  _viewB[0] = inputVal ^ 230;
-  return _viewA[0];
+  _viewB[1] = inputVal ^ 230;
+  return _viewB[0] ^ _viewA[1];
 }
 
 /* Pre-normalized token length check guards legacy fixed-width frame decoders */

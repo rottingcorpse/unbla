@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-13
+
+### Changed
+
+- **Re-validated against BLA 3.10.7.** `VALIDATED_FOR.blaVersion` moves
+  3.10.6 → 3.10.7 and every fixture family is regenerated from a BLA 3.10.7
+  build (`bla-agents-3.10.7`, main@4d187c2, PRs #599–#615). Marker drift is
+  zero in both directions (30/30 BLA markers known to unbla, 0 new, 0 gone)
+  and no format shield changed (`src/shields/formats/` is byte-identical
+  between the two releases), so no stripper gained or lost a format. 246 unit
+  tests, 125 harness checks and 50 deep rails green against the regenerated
+  fixtures; the DEX trailer stripper round-trips real 3.10.7 `harden` output
+  byte-identically (detect CONFIRMED 177.5, 16782 → 204 bytes).
+
+### Investigation notes (BLA 3.10.7 — no unbla change required)
+
+- **Decompiler illusion now really aliases (#610).** BLA fixed its woven JS
+  decoy so the two typed-array views write distinct indices (the old body
+  wrote both at `[0]`, making the product dead code). unbla's excision is
+  reachability-based and carries no template keyed on the emitted expression
+  (zero references to `_viewA`/`_viewB`/`_rawBuf` repo-wide), and the harness
+  confirms the new shape is still removed — js-toyapp additive-removal and
+  equivalence stay green.
+- **BLA sanitizes its own MCP tool output (#612).** Control characters are
+  now escaped in BLA's MCP tool results/errors — the same injection-surface
+  concern unbla addressed in v0.9.0 with `sanitizeSnippet` for report
+  samples. No action needed; both sides now treat artifact text quoted into
+  agent contexts as hostile.
+- **harden refuses to re-harden BLA output given as a single file (#614).**
+  A double-shielding guard; fixtures harden clean sources, so no impact.
+- **The rest (#599–#609, #611, #613, #615)** are report/tooling/docs/lint
+  honesty fixes (audit truncation verdicts, manifest timing-safe compares,
+  wasm decoy count reporting, defense-score flags, CLI docs, build scripts).
+  None touch artifact surfaces.
+
 ## [0.9.0] - 2026-12-13
 
 ### Added
@@ -567,7 +602,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.1
 [0.9.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.0
 [0.8.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.1
 [0.8.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.0
