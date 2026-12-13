@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-13
+
+### Changed
+
+- **Re-validated against BLA 3.10.6.** `VALIDATED_FOR.blaVersion` moves
+  3.10.4 → 3.10.6 and every fixture family is regenerated from a BLA 3.10.6
+  build (`bla-agents-3.10.6`, main@7e00cf9, PRs #562–#598 across 3.10.5 and
+  3.10.6). Marker drift is zero in both directions (30/30 BLA markers known
+  to unbla, 0 new, 0 gone) and no new format shield ships, so no stripper
+  gained a format. 226 unit tests, 120 harness checks and 50 deep rails green
+  against the regenerated fixtures.
+
+### Investigation notes (BLA 3.10.6 — no unbla change required)
+
+- **Fixed DEX/IL2CPP trailer markers dropped (#588).** BLA stopped emitting
+  the static `[BLA-DEX-SHIELD-V1]` / `[BLA-IL2CPP-SHIELD]` trailer literals
+  (anti static de-blinding) and now recognises both shields structurally.
+  unbla never keyed on those literals — zero references in the signature DB
+  or strippers — and its DEX/IL2CPP layers are report-only, so neither
+  detect nor strip is affected.
+- **Deception predicates made reachable (#580).** Decoy `ok`/`valid`
+  comparisons switched from constant-false to seed-derived reachable
+  residues. unbla excises decoys structurally (reachability + template
+  matching), and the marker scan confirms no signature keyed on the old
+  literals (0 gone).
+- **Generated Python pyc strip parity (#579).** BLA's generated `_sc_strip_`
+  loader snippet now returns unframed-marker bodies byte-identical, matching
+  the TS side. unbla carries no text dependency on the generated `_sc_*`
+  helpers, so the snippet change is transparent.
+- **Streaming digests/hashes (#590, #596).** SQLite business-table digest and
+  apply/restore hashing moved from buffered to streamed; artifact shapes are
+  unchanged and fixture equivalence stayed green.
+- **softFold forwarding (#565).** The sidecar entanglement wrappers forward
+  an existing `softFold` option — API plumbing, no artifact format change.
+- **The remaining ~25 PRs** are report-counter honesty (#589, #591),
+  nextSteps naming (#567, #582, #586), lint/walk cut-off reporting, input
+  caps (#572, #574, #577, #598), terminal sanitization (#595), audit verdict
+  logic (#593), and dependabot bumps. None emits a new artifact shape.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added
@@ -488,7 +527,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.1
 [0.8.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.0
 [0.7.7]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.7
 [0.7.6]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.6
