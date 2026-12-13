@@ -34,15 +34,27 @@ const BINARY_MARKERS = [
 const SECTION_NAME_MARKERS = [".bla", "bla_", "enclave", "attestation", "canary", "diagnostic"];
 
 /**
+ * Scan a binary buffer for BLA marker strings. Shared with the DEX trailer
+ * stripper (residual naming for internal layers that survive truncation).
  * @param {Buffer} buf
- * @param {{ filename?: string, format?: string }} opts
+ * @returns {string[]} markers found, in BINARY_MARKERS order
  */
-export function stripBinaryReport(buf, opts = {}) {
+export function findBinaryMarkers(buf) {
   const found = [];
   const s = buf.toString("latin1");
   for (const m of BINARY_MARKERS) {
     if (s.includes(m)) found.push(m);
   }
+  return found;
+}
+
+/**
+ * @param {Buffer} buf
+ * @param {{ filename?: string, format?: string }} opts
+ */
+export function stripBinaryReport(buf, opts = {}) {
+  const found = findBinaryMarkers(buf);
+  const s = buf.toString("latin1");
   // Section-name heuristics for ELF/PE/Mach-O: look for NUL-terminated names
   // matching BLA-ish section naming near the start of section tables is format
   // specific; a conservative substring scan over the string-table region is

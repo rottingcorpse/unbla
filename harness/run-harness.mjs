@@ -464,6 +464,57 @@ runners["native-macho"] = (tree) => {
 };
 runners["native-macho"].baseline = "clean"; // additive shield: stripped == clean
 
+// android-dex runner: structural DEX fingerprint. BLA's mobile-game shield is
+// append-only (decoy trailer after the DEX map; file_size + checksums
+// recomputed), so the honest baseline is the CLEAN tree: the stripped DEX must
+// be byte-identical to the pre-BLA artifact. The fingerprint proves the
+// stripped file is still a *valid* DEX (magic, checksums, map bounds) rather
+// than merely copied — a truncation that corrupts the container fails here.
+function dexFingerprint(buf) {
+  if (buf.length < 112 || buf.toString("latin1", 0, 4) !== "dex\n") {
+    return { status: 2, stdout: "bad dex magic", stderr: "" };
+  }
+  const lines = [`magic=ok version=${buf.toString("latin1", 4, 7)}`];
+  lines.push(
+    `file_size=${buf.readUInt32LE(32) === buf.length ? "ok" : "BAD"}`,
+    `header_size=${buf.readUInt32LE(36) === 112 ? "ok" : "BAD"}`,
+    `endian=${buf.readUInt32LE(40) === 0x12345678 ? "ok" : "BAD"}`,
+  );
+  // Checksums (BLA recompute order): sha1 over bytes[32:], adler32 over bytes[12:].
+  const sha1 = createHash("sha1").update(buf.subarray(32)).digest();
+  lines.push(`sha1=${sha1.equals(buf.subarray(12, 32)) ? "ok" : "BAD"}`);
+  let a = 1;
+  let b = 0;
+  for (let i = 12; i < buf.length; i++) {
+    a = (a + buf[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  const adler = ((b << 16) | a) >>> 0;
+  lines.push(`adler32=${adler === buf.readUInt32LE(8) ? "ok" : "BAD"}`);
+  const mapOff = buf.readUInt32LE(52);
+  if (mapOff === 0) {
+    lines.push("map=absent");
+  } else if (mapOff + 4 > buf.length) {
+    lines.push("map=BAD");
+  } else {
+    const count = buf.readUInt32LE(mapOff);
+    const mapEnd = mapOff + 4 + count * 12;
+    lines.push(`map_off=${mapOff} map_count=${count} map_end=${mapEnd} map=${mapEnd <= buf.length ? "ok" : "BAD"}`);
+  }
+  const desc = buf.toString("latin1").match(/Lcom\/enclave\/[A-Za-z0-9_\/$]+;/g);
+  lines.push(`descriptors=${desc ? desc.length : 0}`);
+  lines.push(`sha256=${createHash("sha256").update(buf).digest("hex").slice(0, 16)}`);
+  return { status: 0, stdout: lines.join("\n"), stderr: "" };
+}
+runners["android-dex"] = Object.assign(
+  (tree) => {
+    const dex = findFile(tree, /^classes\.dex$/);
+    if (!dex) return { status: 2, stdout: "no classes.dex", stderr: "" };
+    return dexFingerprint(readFileSync(dex));
+  },
+  { baseline: "clean" },
+);
+
 // WASM runner: instantiate and call zero-arg function exports. BLA's wasm
 // shield floods ~250 decoy export aliases and renames the real export, so the
 // honest baseline is the CLEAN tree: the stripped module must be callable and
@@ -677,6 +728,21 @@ function checkAdditiveRemoval(name, strippedDir, stripReport) {
           }
           a += len;
         }
+      }
+    }
+  }
+  if (name === "android-dex") {
+    const dex = findFileLoose(strippedDir, /^classes\.dex$/);
+    if (!dex) {
+      problems.push("classes.dex missing from stripped tree");
+    } else {
+      const buf = readFileSync(dex);
+      const s = buf.toString("latin1");
+      const desc = s.match(/Lcom\/enclave\/[A-Za-z0-9_\/$]+;/g);
+      if (desc && desc.length) problems.push(`${desc.length} enclave decoy descriptor(s) remain`);
+      if (s.includes("Lcom/enclave/sgx/TeeAttestationBridge;")) problems.push("TeeAttestationBridge anchor remains");
+      if (s.includes("ENCLAVE-ATTESTATION-GUARD") || s.includes("verifyEnclaveAttestationSeal")) {
+        problems.push("deception markers remain in DEX");
       }
     }
   }

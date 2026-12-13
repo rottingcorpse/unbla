@@ -208,6 +208,11 @@ export const CONTENT_SIGNATURES = [
   { id: "fmt.dex-canary-field", weight: 6, kind: "string", value: "@bool/bla_canary_", cat: "format:dex", note: "BLA DEX canary field annotation" },
   { id: "fmt.dex-shield-decoy", weight: 6, kind: "string", value: "BLA Enclave Shield Decoy", cat: "format:dex", note: "BLA DEX shield decoy label" },
   { id: "fmt.dex-canary-kv", weight: 5, kind: "regex", value: "\\bbla\\.canary\\.[0-9a-f]{4}\\b", cat: "format:dex", note: "BLA DEX canary key-value entry" },
+  // BLA #588 removed the fixed trailer *header* literals, but its structural
+  // recognizer (inspectAndroidDex) still keys on this decoy class descriptor —
+  // the protector must be able to find its own work, so this anchor is the
+  // durable detection floor for trailer-only DEX shields.
+  { id: "fmt.dex-enclave-decoy-anchor", weight: 6, kind: "string", value: "Lcom/enclave/sgx/TeeAttestationBridge;", cat: "format:dex", note: "BLA DEX trailer decoy anchor (BLA's own inspector keys on it)" },
   { id: "fmt.sqlite-sidecar-view", weight: 6, kind: "string", value: "bla.sidecar.v1", cat: "format:sqlite", note: "BLA SQLite sidecar note view column" },
   // ---- format: WASM (seed-derived custom-section naming, wasm.ts) ----
   { id: "fmt.wasm-shield-schema", weight: 7, kind: "string", value: "bla-wasm-enclave-shield/v1", cat: "format:wasm", note: "BLA WASM enclave shield manifest schema" },

@@ -26,6 +26,7 @@ import { stripUf2 } from "./strippers/uf2.js";
 import { stripPcap } from "./strippers/pcap.js";
 import { stripBinaryReport } from "./strippers/binary.js";
 import { stripNative } from "./strippers/native.js";
+import { stripDexTrailer } from "./strippers/dex.js";
 import { neutralizeIntegrityGates } from "./strippers/seal.js";
 import { FILE_MARKERS } from "./signatures.js";
 
@@ -299,7 +300,18 @@ export function stripTarget(target, opts = {}) {
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }
-        case "dex":
+        case "dex": {
+          // BLA's mobile-game shield appends a decoy trailer (strictly
+          // additive: body byte-exact, file_size + checksums rewritten).
+          // The trailer is truncated byte-exactly when the trailing region
+          // validates as BLA's decoy frame; internal layers (xref decoys,
+          // layout rebuilds) are transformative and named as residual.
+          result = stripDexTrailer(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath); // unvalidated: copy as-is
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
         case "pyc":
         case "jvm":
         case "apk":

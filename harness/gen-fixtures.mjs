@@ -19,6 +19,7 @@ import { tmpdir, homedir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { buildAsar } from "./asar-lib.mjs";
 import { buildTestWasmWithXorMaskPack } from "../src/strippers/wasm.js";
@@ -251,6 +252,82 @@ for (const v of ["v6", "v7", "v9"]) {
     rmSync(join(dir, "probe.c"), { force: true });
     rmSync(join(dir, "libprobe.c"), { force: true });
   }
+}
+
+// ---------------------------------------------------------------------------
+// 5c. android-dex — Android DEX container; BLA's mobile-game shield appends
+//     a decoy trailer (strictly additive: body byte-exact, file_size and
+//     checksums rewritten). The trailer must strip back to the clean bytes.
+//
+//     The clean fixture is a minimal-but-real DEX built to the container
+//     layout verified against a real toolchain classes.dex and BLA's own
+//     parser (dex-layout.ts): 112-byte header, map_off@52, u32 map count +
+//     12-byte map entries, map_list as the last structure ending at EOF,
+//     checksums in BLA's recompute order (sha1 over bytes[32:], then adler32
+//     over bytes[12:]).
+// ---------------------------------------------------------------------------
+function dexAdler32(bytes) {
+  let a = 1;
+  let b = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    a = (a + bytes[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+function buildCleanDex() {
+  const HEADER = 112;
+  // Small non-zero data blob after the header (realistic content; keeps
+  // trailer-boundary scans unambiguous against NUL runs).
+  const data = Buffer.alloc(64, 0x41); // 'A' filler — stands in for a data section
+  const dataOff = HEADER;
+  const mapOff = dataOff + data.length;
+  // Map entries: header_item + map_list (mirrors a real container's first
+  // and last entries; MAP_LIST = 0x1000 per BLA's DEX_MAP_TYPE).
+  const entries = [
+    { type: 0x0000, size: 1, off: 0 },
+    { type: 0x1000, size: 1, off: mapOff },
+  ];
+  const mapBytes = Buffer.alloc(4 + entries.length * 12);
+  mapBytes.writeUInt32LE(entries.length, 0);
+  entries.forEach((e, i) => {
+    const at = 4 + i * 12;
+    mapBytes.writeUInt16LE(e.type, at);
+    mapBytes.writeUInt32LE(e.size, at + 4);
+    mapBytes.writeUInt32LE(e.off, at + 8);
+  });
+  const total = mapOff + mapBytes.length;
+  const b = Buffer.alloc(total);
+  Buffer.from("dex\n039\0", "latin1").copy(b, 0);
+  b.writeUInt32LE(total, 32); // file_size
+  b.writeUInt32LE(HEADER, 36); // header_size
+  b.writeUInt32LE(0x12345678, 40); // endian_tag
+  b.writeUInt32LE(mapOff, 52); // map_off
+  b.writeUInt32LE(data.length, 104); // data_size
+  b.writeUInt32LE(dataOff, 108); // data_off
+  data.copy(b, dataOff);
+  mapBytes.copy(b, mapOff);
+  // Checksums last, in BLA's recomputeDexChecksums order: sha1 first, then
+  // adler32 over the final bytes[12:] (signature included).
+  const sha1 = createHash("sha1").update(b.subarray(32)).digest();
+  sha1.copy(b, 12);
+  b.writeUInt32LE(dexAdler32(b.subarray(12)), 8);
+  return b;
+}
+
+{
+  const name = "android-dex";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  writeFileSync(join(clean, "classes.dex"), buildCleanDex());
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  cpSync(join(clean, "classes.dex"), join(work, "classes.dex"));
+  harden(work, "unbla-dex-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
 }
 
 // ---------------------------------------------------------------------------

@@ -7,8 +7,8 @@
  *
  * Scoring model:
  *   contentScore = sum(weight of each matched path/content/vocab signature)
- *   structural signals (BLA 4-hex identifier suffixes, decoy-name clusters)
- *   are counted separately.
+ *   structural signals (BLA 4-hex identifier suffixes, decoy-name clusters,
+ *   DEX enclave-decoy descriptor counts) are counted separately.
  *   verdict: contentScore >= medium(10)          -> "confirmed"
  *            contentScore >= low(4)              -> "likely"
  *            structural cluster >= 12 hits       -> "likely" (NEVER confirmed
@@ -58,6 +58,27 @@ const HEX_SUFFIX_RE = /\b[A-Za-z_][A-Za-z0-9]{2,}_[0-9a-fA-F]{4}\b/g;
 // forwardMessage, sealEnvelope) are ordinary API naming and must not count.
 const DECOY_NAME_RE = /\b(?:resolve|fold|advance|expand|reconcile|sample|collect|verify|assert|quote|forward|derive|attest|seal|slot|latch|split|share|probe)[A-Z][A-Za-z0-9]{2,}(?:[A-Z][A-Za-z0-9]+)+\b/g;
 
+// Structural: BLA DEX trailer decoy class descriptors (Lcom/enclave/…).
+// Mirrors the count BLA's own inspectAndroidDex uses to recognize its shield.
+const DEX_ENCLAVE_DESCRIPTOR_RE = /Lcom\/enclave\/[A-Za-z0-9_\/$]+;/g;
+const DEX_TEE_BRIDGE_ANCHOR = "Lcom/enclave/sgx/TeeAttestationBridge;";
+
+// Report hygiene: artifact content quoted back into a report (or an LLM
+// context) is an injection surface — BLA plants invisible marks (bidi
+// overrides, zero-width chars) and sanitizes its own agent-facing text.
+// Escape control/format characters in snippets so quoted evidence is safe
+// to display and to feed to agents. Tab/LF/CR are kept (whitespace only).
+const INVISIBLE_MARK_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb]/g;
+/**
+ * Escape invisible/control characters in a quoted snippet as \uXXXX.
+ * @param {string} s
+ * @returns {string}
+ */
+export function sanitizeSnippet(s) {
+  return String(s).replace(INVISIBLE_MARK_RE, (c) =>
+    "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
 // Short all-caps vocabulary tokens need word boundaries: plain substring
 // matching lets "TEE" hit inside committee/guarantee/between.
 const VOCAB_COMPILED = CORROBORATING_VOCAB.map((v) => ({
@@ -91,7 +112,7 @@ export function scanFile(file, opts = {}) {
     verdict: "clean",
     matches: [],          // { id, weight, cat, note, sample? }
     categories: [],       // unique cats hit
-    structural: { hexSuffixIdents: 0, decoyNames: 0 },
+    structural: { hexSuffixIdents: 0, decoyNames: 0, dexDecoyDescriptors: 0 },
     errors: [],
   };
 
@@ -130,13 +151,13 @@ export function scanFile(file, opts = {}) {
       const idx = haystackLower.indexOf(sig.value.toLowerCase());
       if (idx >= 0) {
         hit = true;
-        sample = haystack.slice(Math.max(0, idx - 20), idx + sig.value.length + 20).replace(/\s+/g, " ");
+        sample = sanitizeSnippet(haystack.slice(Math.max(0, idx - 20), idx + sig.value.length + 20).replace(/\s+/g, " "));
       }
     } else if (sig.kind === "regex" && sig.re) {
       const m2 = haystack.match(sig.re);
       if (m2) {
         hit = true;
-        sample = String(m2[0]).slice(0, 80);
+        sample = sanitizeSnippet(String(m2[0]).slice(0, 80));
       }
     }
     if (hit) {
@@ -155,6 +176,33 @@ export function scanFile(file, opts = {}) {
     const decoyHits = haystack.match(DECOY_NAME_RE);
     result.structural.hexSuffixIdents = hexHits.length;
     result.structural.decoyNames = decoyHits ? decoyHits.length : 0;
+  }
+
+  // --- DEX structural pass (mirrors BLA's own inspectAndroidDex recognizer) ---
+  // BLA #588 removed the fixed trailer literals, but its inspector still
+  // recognizes the shield structurally: >= 8 Lcom/enclave/ decoy descriptors
+  // plus the TeeAttestationBridge anchor. Counting the same descriptors keeps
+  // detection stable across future de-blinding — the protector must be able
+  // to find its own work.
+  if (fmt.format === "dex") {
+    const dexHits = haystack.match(DEX_ENCLAVE_DESCRIPTOR_RE);
+    result.structural.dexDecoyDescriptors = dexHits ? dexHits.length : 0;
+    // Recognizer parity: BLA declares a DEX protected exactly when the header
+    // is consistent (checksums validated upstream), >= 8 descriptors are
+    // present, and the anchor is there. Mirror that rule as a content-score
+    // floor so the verdict matches BLA's own admission even if every other
+    // literal is stripped from the trailer.
+    if (result.structural.dexDecoyDescriptors >= 8 && haystack.includes(DEX_TEE_BRIDGE_ANCHOR)) {
+      contentScore = Math.max(contentScore, VERDICT_THRESHOLDS.medium);
+      result.matches.push({
+        id: "fmt.dex-recognizer-parity",
+        weight: VERDICT_THRESHOLDS.medium,
+        cat: "format:dex",
+        note: `BLA inspectAndroidDex parity: ${result.structural.dexDecoyDescriptors} enclave decoy descriptors + TeeAttestationBridge anchor`,
+        sample: null,
+      });
+      if (!result.categories.includes("format:dex")) result.categories.push("format:dex");
+    }
   }
 
   // --- corroborating vocabulary (weight 0 alone; clusters promote) ---
@@ -176,10 +224,12 @@ export function scanFile(file, opts = {}) {
   // reported in `score` but kept out of `contentScore` so that naming shape
   // alone can never confirm a verdict.
   const structuralScore = Math.min(result.structural.hexSuffixIdents, 30) * 0.2
-    + Math.min(result.structural.decoyNames, 30) * 0.15;
+    + Math.min(result.structural.decoyNames, 30) * 0.15
+    + Math.min(result.structural.dexDecoyDescriptors, 30) * 0.15;
   result.contentScore = Math.round(contentScore * 100) / 100;
   result.score = Math.round((contentScore + structuralScore) * 100) / 100;
-  result.verdict = verdictFor(result.contentScore, result.structural.hexSuffixIdents + result.structural.decoyNames);
+  result.verdict = verdictFor(result.contentScore,
+    result.structural.hexSuffixIdents + result.structural.decoyNames + result.structural.dexDecoyDescriptors);
   return result;
 }
 

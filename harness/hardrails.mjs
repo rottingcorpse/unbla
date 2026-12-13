@@ -85,7 +85,7 @@ const MATRIX = {
   "electron-fuses": { status: "report-only", unbla: "src/strippers/binary.js", note: "fuse flips are transformative" },
   "go-flutter-exhaustion": { status: "report-only", unbla: "src/strippers/binary.js", note: "Go binary exhaustion is transformative" },
   "jvm-bytecode": { status: "report-only", unbla: "src/strippers/binary.js", note: "JVM transformations are not reversible" },
-  "mobile-game": { status: "report-only", unbla: "src/strippers/binary.js", note: "DEX-based game artifacts" },
+  "mobile-game": { status: "stripped", unbla: "src/strippers/dex.js", note: "appended decoy trailer truncated byte-exactly when the trailing region validates as BLA's decoy frame (recognizer-parity thresholds); internal layers stay residual" },
   native: { status: "stripped", unbla: "src/strippers/native.js", note: "appended .enclave segment/section + EOF trailer removed byte-exactly (unsigned ELF/PE/Mach-O); signed binaries stay report-only" },
   "python-pyc-weave": { status: "report-only", unbla: "src/strippers/binary.js", note: "compiled PYC weave is transformative" },
   // --- passthrough (detection only) ---
@@ -103,7 +103,7 @@ const UNBLA_CORE_FORMATS = {
   elf: "stripped via src/strippers/native.js",
   pe: "stripped via src/strippers/native.js",
   macho: "stripped via src/strippers/native.js",
-  dex: "report-only via src/strippers/binary.js",
+  dex: "DEX trailer stripped via src/strippers/dex.js; internal layers report-only via src/strippers/binary.js",
   pyc: "report-only via src/strippers/binary.js",
   beam: "stripped via src/strippers/beam.js",
   uf2: "stripped via src/strippers/uf2.js",

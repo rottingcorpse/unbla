@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-13
+
+### Added
+
+- **DEX trailer stripper (`src/strippers/dex.js`).** BLA's mobile-game shield
+  appends a decoy trailer to Android DEX containers — strictly additive: the
+  body stays byte-exact and only `file_size` + the DEX checksums are rewritten
+  (verified against real 3.10.6 `harden` runs). unbla now truncates that
+  trailer byte-exactly when the trailing region validates as BLA's decoy
+  frame: header + checksum validation against BLA's own container contract,
+  structural trailer boundary at the DEX map end (anchor-scan fallback when
+  `map_off == 0`), and shape validation mirroring BLA's `inspectAndroidDex`
+  recognizer (NUL-framed strict-UTF-8 entries, ≥ 8 `Lcom/enclave/` descriptors
+  incl. the TeeAttestationBridge anchor). `file_size` is restored, checksums
+  recomputed in BLA's order, and the result self-validated. Layers woven
+  *inside* the DEX (xref decoys, layout rebuilds) stay reported as residual.
+  Any step failing validation copies through unchanged — never corrupts a
+  working binary.
+- **`android-dex` fixture family.** A minimal-but-real DEX container (layout
+  verified against a real toolchain `classes.dex` and BLA's parser) hardened
+  by a real `bla harden` run; the harness gates detect → strip →
+  additive-removal → byte-identical equivalence on it.
+- **DEX structural detection.** The detector counts `Lcom/enclave/` decoy
+  descriptors as a structural signal and applies BLA-recognizer parity:
+  ≥ 8 descriptors + the TeeAttestationBridge anchor confirms the verdict,
+  matching BLA's own `inspectAndroidDex` admission — so #588-style literal
+  de-blinding cannot hide the shield from unbla either. New content signature
+  `fmt.dex-enclave-decoy-anchor`.
+- **Snippet hygiene.** Report samples escape invisible/control characters
+  (bidi overrides, zero-width chars, C0/C1 controls) as `\uXXXX`, so quoted
+  artifact content is safe to display or feed to agents — countering the
+  #558-class agent-text sanitization tactics from the artifact side.
+
+### Changed
+
+- hardrails MATRIX: `mobile-game` moves report-only → stripped; the `dex`
+  core-format mapping now names the trailer stripper.
+- 246 unit tests, 125 harness checks (25 fixture families), 50 deep rails
+  green against BLA 3.10.6.
+
 ## [0.8.1] - 2026-12-13
 
 ### Changed
@@ -527,7 +567,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.0
 [0.8.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.1
 [0.8.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.0
 [0.7.7]: https://github.com/rottingcorpse/unbla/releases/tag/v0.7.7

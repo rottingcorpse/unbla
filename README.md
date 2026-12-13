@@ -60,7 +60,8 @@ binding rejects any modification; reported honestly, not forced.
 | Bun standalone | recovered | BLA leaves the binary byte-exact; decoy `.bunfs-snapshot` sidecar dropped |
 | Native ELF/PE/Mach-O | recovered* | EOF trailer + mapped `.enclave` segment/section removed, headers rebuilt; *signed binaries stay report-only (re-signing needs a key) |
 | .NET (managed PE) | recovered | appended BLA metadata section truncated byte-exact; IL never rewritten |
-| DEX, PYC, JVM, … | residual | report-only today — but BLA's layers here are largely **additive** |
+| Android DEX | recovered* | appended decoy trailer truncated byte-exactly (validated against BLA's own recognizer thresholds); *internal xref/layout layers reported as residual |
+| PYC, JVM, … | residual | report-only today — but BLA's layers here are largely **additive** |
 | Sealed artifacts (self-seal, sidecar entanglement) | recovered* | integrity-gate comparisons flipped so stripped artifacts run again; *enforcement disabling (parity), not enforcement restoration |
 
 Most report-only rows are additive in BLA's own source (it appends decoy
@@ -79,8 +80,8 @@ unbla-mcp          # stdio JSON-RPC; tools: detect, strip
 Everything here is tested against real BLA output, not guesses:
 
 ```sh
-npm test                 # unit tests (226)
-npm run harness          # end-to-end: 24 fixture families, clean/hardened pairs
+npm test                 # unit tests (246)
+npm run harness          # end-to-end: 25 fixture families, clean/hardened pairs
 npm run hardrails        # structural completeness gate — run before releasing
 npm run track-bla        # check the BLA registry for new versions
 ```
@@ -88,8 +89,8 @@ npm run track-bla        # check the BLA registry for new versions
 The harness proves, per format family, that a hardened artifact strips back to
 something functionally equivalent to its clean source (byte-identical where the
 format allows it, e.g. BEAM via erlang, EVM via @ethereumjs/vm, PTX via ptxas;
-UF2 firmware, libpcap captures and unsigned ELF/PE/Mach-O binaries come back
-byte-identical to the clean image).
+UF2 firmware, libpcap captures, unsigned ELF/PE/Mach-O binaries and Android DEX
+containers come back byte-identical to the clean image).
 
 ## Release
 
