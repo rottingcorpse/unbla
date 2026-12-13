@@ -108,7 +108,9 @@ describe("DEX trailer stripper — fixture round-trip (real BLA output)", () => 
     assert.equal(result.confidence, "high");
     assert.equal(result.text.length, clean.length);
     assert.ok(result.text.equals(clean), "stripped output must be byte-identical to clean");
-    assert.ok(result.removed.length === 1 && /DEX decoy trailer removed/.test(result.removed[0]));
+    assert.equal(result.removed.length, 1);
+    assert.equal(result.removed[0].kind, "dex-decoy-trailer");
+    assert.equal(result.removed[0].count, hardened.length - clean.length);
     assert.equal(result.residual, undefined, "pure trailer shield: no residual expected");
     assert.ok(result.stats.trailerBytes === hardened.length - clean.length);
     assert.ok(result.stats.descriptors >= 8);

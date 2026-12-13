@@ -179,9 +179,7 @@ function finishStrip(buf, originalEnd, trailer, validation, boundary) {
   }
   return {
     text: out,
-    removed: [
-      `DEX decoy trailer removed: ${trailer.length} bytes (${validation.entries.length} decoy entries, ${validation.descriptors} enclave descriptors; boundary via ${boundary})`,
-    ],
+    removed: [{ kind: "dex-decoy-trailer", count: trailer.length }],
     residual,
     confidence: "high",
     stats: {
@@ -197,7 +195,7 @@ function finishStrip(buf, originalEnd, trailer, validation, boundary) {
  * Strip BLA's appended DEX decoy trailer, if present and validated.
  * @param {Buffer} buf
  * @param {{ filename?: string }} opts
- * @returns {{ text: Buffer|undefined, removed: string[], residual: string|undefined, confidence: string, stats: object }}
+ * @returns {{ text: Buffer|undefined, removed: Array<{kind:string,count:number}>, residual: string|undefined, confidence: string, stats: object }}
  *   `text === undefined` means "copy through unchanged" (caller's contract).
  */
 export function stripDexTrailer(buf, opts = {}) {
