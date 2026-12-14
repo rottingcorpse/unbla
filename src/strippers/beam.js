@@ -22,7 +22,19 @@ const BEAM = Buffer.from("BEAM", "latin1");
 const SHIELD_MARKER = "[BLA-BEAM-SHIELD]";
 const MARKER_BUF = Buffer.from(SHIELD_MARKER, "utf8");
 
-// Exact atom names BLA injects.
+// A genuine OTP BEAM module only carries these standard IFF chunk names.
+// Anti-static-de-blinding builds seed-derive the decoy chunk names, so chunk
+// identity moved from a fixed Bla0/Bla1 literal to this structural rule —
+// the same one BLA's own inspector uses (format-shield-marker.ts).
+const STANDARD_BEAM_CHUNK_NAMES = new Set([
+  "AtU8", "Atom", "Code", "StrT", "ImpT", "ExpT", "FunT", "LitT", "LocT",
+  "Attr", "CInf", "Dbgi", "Docs", "Line", "Type", "Meta", "ExCk", "ExDc",
+  "Abst", "Trac",
+]);
+function isNonStandardChunk(name) {
+  return !STANDARD_BEAM_CHUNK_NAMES.has(name);
+}
+// Exact atom names older BLA builds inject.
 const EXACT_INJECTED = new Set(["bla_beam_canary", SHIELD_MARKER]);
 // Prefixes of BLA-injected atom names (after BLA's sanitisation to [\w.:/=+-]).
 const PREFIX_INJECTED = [
@@ -32,6 +44,15 @@ const PREFIX_INJECTED = [
   "bla_tarpit_atom_",
   "_COGNITIVE_ARMOR_INTERLOCK",
 ];
+// Seed-independent shapes of the de-blinded injected atoms:
+//   - nonce atom `key=<16 hex>`;
+//   - tarpit atom `<stem>_<serial>_<hex4>`;
+//   - canary / credential-bait text records;
+//   - decorative banner `... rev <hex8>`.
+const NONCE_ATOM_RE = /^(?:nonce|seqid|token|tag|cookie|salt|epoch)=[0-9a-f]{16}$/;
+const TARPIT_ATOM_RE = /^[A-Za-z_][\w.:/=+-]*_\d+_[0-9a-f]{4}$/;
+const CANARY_ATOM_RE = /AKIAIOSFODNN7EXAMPLE|kms_enclave_lease_|scm_quorum_ticket_|https?:\/canary_[0-9a-f]{4}_|:secret_[0-9a-f]{8}_/;
+const BANNER_ATOM_RE = /^\w[\w -]* rev [0-9a-f]{8}$/i;
 // Diagnostic decoys sanitise to "_<subsystem>__…Remediation_…".
 function isDiagnosticDecoy(name) {
   return name.startsWith("_") && name.includes("Remediation");
@@ -39,6 +60,10 @@ function isDiagnosticDecoy(name) {
 function isBlaInjectedAtom(name) {
   if (EXACT_INJECTED.has(name)) return true;
   for (const p of PREFIX_INJECTED) if (name.startsWith(p)) return true;
+  if (NONCE_ATOM_RE.test(name)) return true;
+  if (TARPIT_ATOM_RE.test(name)) return true;
+  if (CANARY_ATOM_RE.test(name)) return true;
+  if (BANNER_ATOM_RE.test(name)) return true;
   return isDiagnosticDecoy(name);
 }
 
@@ -174,16 +199,18 @@ export function stripBeam(buf, opts = {}) {
     return { text: undefined, removed: [], residual: "not a valid FOR1/BEAM container — copied verbatim", confidence: "high" };
   }
 
-  // 1. Drop decoy IFF chunks. BLA builds every decoy payload as
-  //    "[BLA-BEAM-SHIELD]" + NUL-separated records, so the payload PREFIX is
-  //    the exact structural check (chunk names are Bla*/Bl**/B0xx — no clean
-  //    BEAM chunk starts with "B", but the prefix check alone is precise).
-  //    The Atom/AtU8 table also CONTAINS the marker string (as an injected
-  //    atom name) and must never be deleted — it does not START with it.
+  // 1. Drop decoy IFF chunks. Older builds prefix every decoy payload with
+  //    "[BLA-BEAM-SHIELD]"; anti-de-blinding builds seed-derive the chunk
+  //    names instead, so a chunk whose 4cc is not a standard OTP chunk name is
+  //    injected (a genuine module carries only the standard set). The
+  //    Atom/AtU8 table is a standard chunk and is never dropped.
   const keptChunks = [];
   let decoyChunks = 0;
   for (const chunk of parsed.chunks) {
-    if (chunk.payload.subarray(0, MARKER_BUF.length).equals(MARKER_BUF)) {
+    if (
+      chunk.payload.subarray(0, MARKER_BUF.length).equals(MARKER_BUF) ||
+      isNonStandardChunk(chunk.name)
+    ) {
       decoyChunks++;
       continue;
     }
@@ -265,7 +292,7 @@ export function stripBeam(buf, opts = {}) {
     return { text: undefined, removed: [], confidence: "high" }; // clean module
   }
   const residualParts = [];
-  if (atomsTrimmed) residualParts.push(`trimmed ${atomsTrimmed} BLA atoms (kept ${keptAtoms} originals)`);
+  if (atomsTrimmed) residualParts.push(`trimmed ${atomsTrimmed} BLA atoms (kept ${keptAtoms} atom entries)`);
   if (decoyChunks) residualParts.push(`removed ${decoyChunks} decoy chunks`);
   return { text: out, removed, residual: residualParts.join("; "), confidence: "high" };
 }

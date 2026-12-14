@@ -29,6 +29,45 @@ const RECORD_HEADER_BYTES = 16;
 
 const SHIELD_MARKER = "[BLA-PCAP-SHIELD]";
 const MARKER_BUF = Buffer.from(SHIELD_MARKER, "utf8");
+// Anti-static-de-blinding builds seed-derive the request line/host/headers.
+// The seed-independent tells (mirroring BLA's own isDecoyFrame) are:
+//   - an HTTP request carrying a dense run (>=8) of long-hex custom headers;
+//   - a DNS query whose QNAME has an abnormally deep label chain (>=6).
+const HTTP_HEX_HEADER_RE = /^[A-Za-z][A-Za-z0-9-]*:[ \t]*[0-9a-f]{40,}\r?$/gm;
+const HTTP_REQUEST_LINE_RE = /^[A-Z]+ \S+ HTTP\/1\.[01]\r?\n/;
+function looksLikeDecoyHttp(payloadText) {
+  if (!HTTP_REQUEST_LINE_RE.test(payloadText)) return false;
+  const matches = payloadText.match(HTTP_HEX_HEADER_RE);
+  return (matches?.length ?? 0) >= 8;
+}
+function isDeepDnsQuery(frame) {
+  const dns = ETHERNET_IPV4_UDP_HEADER_BYTES;
+  if (frame.length < dns + DNS_HEADER_BYTES) return false;
+  if (frame.readUInt16BE(34) !== 53 && frame.readUInt16BE(36) !== 53) return false;
+  if ((frame.readUInt16BE(dns + 2) & 0x8000) !== 0) return false; // must be a query
+  if (frame.readUInt16BE(dns + 4) !== 1) return false; // qdcount == 1
+  let at = dns + DNS_HEADER_BYTES;
+  let depth = 0;
+  while (at < frame.length && frame[at] !== 0) {
+    if ((frame[at] & 0xc0) !== 0) return false; // no compression pointer
+    at += frame[at] + 1;
+    depth++;
+    if (depth > 64) return false;
+  }
+  return depth >= 6;
+}
+/** Structural (seed-independent) decoy-frame predicate — no clean baseline. */
+function isStructuralDecoyFrame(frame) {
+  if (frame.length < 34 || frame.readUInt16BE(12) !== 0x0800) return false;
+  const proto = frame[23];
+  if (proto === 6) {
+    const payloadOffset = 14 + 20 + 20; // eth + ipv4 + tcp
+    if (frame.length <= payloadOffset) return false;
+    return looksLikeDecoyHttp(frame.subarray(payloadOffset).toString("latin1"));
+  }
+  if (proto === 17) return isDeepDnsQuery(frame);
+  return false;
+}
 
 const LINKTYPE_ETHERNET = 1;
 
@@ -128,7 +167,10 @@ export function stripPcap(buf, opts = {}) {
     }
     const record = buf.subarray(at, nextAt);
     const frame = buf.subarray(dataStart, nextAt);
-    if (frame.includes(MARKER_BUF)) {
+    if (
+      frame.includes(MARKER_BUF) ||
+      (header.linkType === LINKTYPE_ETHERNET && isStructuralDecoyFrame(frame))
+    ) {
       markerPackets++;
     } else if (header.linkType === LINKTYPE_ETHERNET && isAnswerFloodFrame(frame)) {
       floodPackets++;

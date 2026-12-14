@@ -27,6 +27,12 @@
 
 const SHIELD_MARKER = "[BLA-EVM-SHIELD]";
 const CANARY_FIELD = "bla_evm_canary";
+// Seed-independent structural anchors (mirroring BLA's readTerminalMetadata):
+// a 16-hex canary value in the CBOR map plus canary-credential bait among its
+// string values. Newer builds seed-derive the field keys and banner value, so
+// the legacy marker/field checks alone no longer recognize them.
+const SYNTHETIC_CANARY_RE = /AKIAIOSFODNN7EXAMPLE/;
+const AMBIGUOUS_CREDENTIAL_URL_RE = /\bhttps?:\/[^/\s][^\s@]*:[^\s@/]+@/;
 
 /**
  * @param {Buffer} buf
@@ -48,10 +54,20 @@ export function stripEvm(buf, opts = {}) {
   if (((trailer[0] >> 5) & 0x7) !== 5) return copyThrough("trailer is not a CBOR map — copied through");
 
   // --- only strip BLA trailers; genuine solc metadata must survive ---
+  // Structural recognition: a 16-hex canary string plus canary-credential
+  // bait (synthetic AWS key, ambiguous credential URL, or the legacy label)
+  // among the trailer text. Legacy fixed markers remain accepted for
+  // pre-de-blinding artifacts.
+  const trailerLatin = trailer.toString("latin1");
+  const canaryBait =
+    SYNTHETIC_CANARY_RE.test(trailerLatin) ||
+    AMBIGUOUS_CREDENTIAL_URL_RE.test(trailerLatin) ||
+    trailer.includes("PROTECTED_CANARY_CREDENTIAL=");
+  const has16HexCanary = /(?:^|[^0-9a-f])[0-9a-f]{16}(?:[^0-9a-f]|$)/.test(trailerLatin);
   const hasBla =
     trailer.includes(SHIELD_MARKER) ||
     trailer.includes(CANARY_FIELD) ||
-    trailer.includes("PROTECTED_CANARY_CREDENTIAL=");
+    (canaryBait && has16HexCanary);
   if (!hasBla) return copyThrough("legitimate metadata trailer — untouched");
 
   let end = trailerStart;

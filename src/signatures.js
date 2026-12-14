@@ -172,8 +172,11 @@ export const CONTENT_SIGNATURES = [
   { id: "fmt.evm-shield", weight: 7, kind: "string", value: "[BLA-EVM-SHIELD]", cat: "format:evm", note: "BLA EVM shield marker in metadata trailer" },
   { id: "fmt.evm-canary-field", weight: 6, kind: "string", value: "bla_evm_canary", cat: "format:evm", note: "BLA EVM canary metadata field" },
   // ---- format: GPU PTX ----
-  { id: "fmt.ptx-shield", weight: 7, kind: "string", value: "BLA-PTX-SHIELD", cat: "format:ptx", note: "BLA PTX shield marker" },
-  { id: "fmt.ptx-tarpit-kernel", weight: 7, kind: "regex", value: "\\bbla_tarpit_kernel_\\d+_[0-9a-f]{4,16}\\b", cat: "format:ptx", note: "BLA PTX tarpit kernel entry" },
+  { id: "fmt.ptx-shield", weight: 7, kind: "string", value: "BLA-PTX-SHIELD", cat: "format:ptx", note: "BLA PTX shield marker (legacy builds)" },
+  { id: "fmt.ptx-tarpit-kernel", weight: 7, kind: "regex", value: "\\bbla_tarpit_kernel_\\d+_[0-9a-f]{4,16}\\b", cat: "format:ptx", note: "BLA PTX tarpit kernel entry (legacy builds)" },
+  { id: "fmt.ptx-decoy-kernel-shape", weight: 7, kind: "regex", value: "\\.visible\\s+\\.entry\\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\\s*\\(\\.param\\s+\\.u64\\s+\\1_param_0\\)", cat: "format:ptx", note: "BLA PTX structural decoy kernel (seed-independent)" },
+  // ---- format: Apple plist ----
+  { id: "fmt.plist.enclave-value", weight: 7, kind: "string", value: "com.apple.security.secure-enclave.ring0.", cat: "format:plist", note: "BLA plist enclave-attestation value anchor (seed-independent)" },
   // ---- format: Apple plist (per-family: signatures count once per file) ----
   { id: "fmt.plist.enclave-keys", weight: 6, kind: "regex", value: "\\bBLAEnclave(?:AttestationAuthority|VsockDelegationCID)\\b", cat: "format:plist", note: "BLA Apple plist enclave decoy keys" },
   { id: "fmt.plist.canary-keys", weight: 6, kind: "regex", value: "\\bBLACanaryCredential_\\d+\\b", cat: "format:plist", note: "BLA Apple plist canary credential keys" },

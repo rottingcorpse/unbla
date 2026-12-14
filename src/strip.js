@@ -27,6 +27,7 @@ import { stripPcap } from "./strippers/pcap.js";
 import { stripBinaryReport } from "./strippers/binary.js";
 import { stripNative } from "./strippers/native.js";
 import { stripDexTrailer } from "./strippers/dex.js";
+import { verifyStripped } from "./strippers/verify.js";
 import { neutralizeIntegrityGates } from "./strippers/seal.js";
 import { FILE_MARKERS } from "./signatures.js";
 
@@ -330,6 +331,20 @@ export function stripTarget(target, opts = {}) {
       }
 
       const after = existsSync(destPath) ? statSync(destPath).size : 0;
+      // Self-contained verification: prove the result from the written
+      // artifact itself (format invariants + decoy-trait absence). Clean
+      // baselines are never consulted here — users do not have them.
+      let verification = null;
+      if (existsSync(destPath)) {
+        try {
+          verification = verifyStripped(fmt.format, readFileSync(destPath));
+        } catch (e) {
+          verification = { ok: false, notes: [`verification failed: ${e.message}`] };
+        }
+        if (verification && verification.ok === false) {
+          report.residual.push(`${rel}: self-verification failed — ${verification.notes.join("; ")}`);
+        }
+      }
       report.totals.bytesAfter += after;
       report.filesWritten.push({
         rel,
@@ -338,6 +353,8 @@ export function stripTarget(target, opts = {}) {
         bytesAfter: after,
         removed: result?.removed || [],
         confidence: result?.confidence || null,
+        verified: verification ? verification.ok : null,
+        verification: verification ? verification.notes : [],
       });
     } catch (e) {
       report.errors.push(`${rel}: ${e.message}`);

@@ -973,6 +973,17 @@ for (const name of fixtures) {
   try { stripReport = JSON.parse(stripRes.stdout); } catch { /* */ }
   const strippedFiles = countFiles(strippedDir);
   record(name, "strip", "pass", `${strippedFiles.files} files`);
+  // 3b. self-verification — the stripped artifact must prove success on its
+  // own (format invariants + decoy-trait absence). This is the release gate;
+  // clean-fixture comparisons below are additional experiment oracles, never
+  // the criterion. Real users have no clean baseline.
+  const unverified = (stripReport?.filesWritten || []).filter((f) => f.verified !== true);
+  if (unverified.length === 0 && (stripReport?.filesWritten || []).length > 0) {
+    record(name, "self-verify", "pass");
+  } else {
+    record(name, "self-verify", "fail", unverified.map((f) => `${f.rel}: ${(f.verification || []).join("; ")}`).join(" | ") || "no files verified");
+    failures++;
+  }
 
   // 4. additive-layer removal + residual-report contract
   const additiveProblems = checkAdditiveRemoval(name, strippedDir, stripReport);

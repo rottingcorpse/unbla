@@ -28,6 +28,10 @@ const UF2_FLAG_FILE_CONTAINER = 0x00001000;
 
 const SHIELD_MARKER = "[BLA-UF2-SHIELD]";
 const MARKER_BUF = Buffer.from(SHIELD_MARKER, "utf8");
+// Anti-static-de-blinding builds seed-derive the banner and embed a
+// high-entropy `key=<hex>` nonce line in every decoy comment block. Mirrors
+// BLA's own structural decoy predicate (format-shield-marker.ts).
+const DECOY_NONCE_LINE_RE = /(?:^|\n)[a-z]{2,8}=[0-9a-f]{12,}(?:\n|$)/;
 
 function blockMagicsOk(buf, off) {
   if (off + UF2_BLOCK_BYTES > buf.length) return false;
@@ -66,9 +70,11 @@ export function stripUf2(buf, opts = {}) {
     }
   }
 
-  // Drop decoy blocks: not-main-flash/file-container flag AND shield marker in
-  // the payload (BLA's own decoy-count conjunction — a real firmware's
-  // not-main-flash comment blocks carry no BLA marker and are kept).
+  // Drop decoy blocks: not-main-flash/file-container flag AND a decoy trait in
+  // the payload — a high-entropy `key=<hex>` nonce line (structural, the only
+  // seed-independent tell BLA's own inspector keys on) or the legacy marker
+  // (pre-de-blinding artifacts). A real firmware's not-main-flash comment
+  // blocks carry neither and are kept.
   const kept = [];
   let decoyBlocks = 0;
   for (let off = 0; off < buf.length; off += UF2_BLOCK_BYTES) {
@@ -78,7 +84,7 @@ export function stripUf2(buf, opts = {}) {
     const payload = block.subarray(UF2_DATA_OFFSET, UF2_DATA_OFFSET + payloadLen);
     if (
       (flags & (UF2_FLAG_NOT_MAIN_FLASH | UF2_FLAG_FILE_CONTAINER)) !== 0 &&
-      payload.includes(MARKER_BUF)
+      (DECOY_NONCE_LINE_RE.test(payload.toString("latin1")) || payload.includes(MARKER_BUF))
     ) {
       decoyBlocks++;
       continue;

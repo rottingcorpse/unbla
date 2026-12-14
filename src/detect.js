@@ -62,6 +62,11 @@ const DECOY_NAME_RE = /\b(?:resolve|fold|advance|expand|reconcile|sample|collect
 // Mirrors the count BLA's own inspectAndroidDex uses to recognize its shield.
 const DEX_ENCLAVE_DESCRIPTOR_RE = /Lcom\/enclave\/[A-Za-z0-9_\/$]+;/g;
 const DEX_TEE_BRIDGE_ANCHOR = "Lcom/enclave/sgx/TeeAttestationBridge;";
+// Structural decoy-kernel signature (seed-independent). Mirrors BLA's own
+// inspectGpuPtx(): a single-.u64-param entry whose parameter is exactly
+// `<entry>_param_0`; a run of >= 8 is the shield.
+const PTX_DECOY_KERNEL_RE =
+  /\.visible\s+\.entry\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\s*\(\s*\.param\s+\.u64\s+\1_param_0\s*\)/g;
 
 // Report hygiene: artifact content quoted back into a report (or an LLM
 // context) is an injection surface — BLA plants invisible marks (bidi
@@ -205,6 +210,26 @@ export function scanFile(file, opts = {}) {
     }
   }
 
+  // --- PTX structural pass (mirrors BLA's own inspectGpuPtx recognizer) ---
+  // De-blinded builds seed-derive the kernel stem and banner, so the fixed
+  // `BLA-PTX-SHIELD` / `bla_tarpit_kernel_` signatures no longer fire. BLA's
+  // own inspector recognizes the shield structurally: looksLikePtx plus >= 8
+  // boilerplate single-u64 kernels whose parameter is `<entry>_param_0`.
+  if (fmt.format === "ptx") {
+    const ptxHits = haystack.match(PTX_DECOY_KERNEL_RE);
+    result.structural.ptxDecoyKernels = ptxHits ? ptxHits.length : 0;
+    if (result.structural.ptxDecoyKernels >= 8) {
+      contentScore = Math.max(contentScore, VERDICT_THRESHOLDS.medium);
+      result.matches.push({
+        id: "fmt.ptx-recognizer-parity",
+        weight: VERDICT_THRESHOLDS.medium,
+        cat: "format:ptx",
+        note: `BLA inspectGpuPtx parity: ${result.structural.ptxDecoyKernels} single-u64 decoy kernels`,
+        sample: null,
+      });
+      if (!result.categories.includes("format:ptx")) result.categories.push("format:ptx");
+    }
+  }
   // --- corroborating vocabulary (weight 0 alone; clusters promote) ---
   let vocabHits = 0;
   const vocabFound = [];

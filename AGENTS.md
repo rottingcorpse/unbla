@@ -26,6 +26,14 @@ publish step; installs are `git clone`.
   reported as `residual` or `sealed` in the strip report — never faked, never
   silently dropped. Enforcing disabling (integrity-gate parity) is allowed and
   must be labelled as such.
+- **Strippers verify self-contained.** Clean fixtures exist only as experiment
+  oracles (tests/harness). Real users run unbla on a hardened artifact and have
+  no original to compare against, so a successful strip must be provable from
+  the hardened artifact alone: structurally recognize the injected layers,
+  remove them, then validate the result against the format's own invariants
+  (valid container, no decoy traits left, original content preserved). Never
+  use a clean baseline as the criterion for a successful strip — for every
+  format, on every BLA update.
 
 ## Verification gates
 

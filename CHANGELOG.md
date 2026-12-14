@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
+### Added
+
+- **Seed-independent structural recognition for the de-blinded formats.** BLA
+  PR #685 (`YusufTaha-Kurt/bla`, open against upstream main@3.10.9 at the time
+  of writing) replaces fixed format-shield literals with seed-derived
+  vocabulary and switches BLA's own inspectors to structural predicates.
+  unbla now mirrors those predicates instead of grepping markers:
+  - **PTX**: decoy kernels are recognized by the single-`.u64`-parameter
+    back-reference `<entry>_param_0` (≥8 kernels = recognizer-parity
+    confirmed); the seed-derived banner/diagnostic comment tail is removed.
+  - **UF2**: decoy blocks are recognized by the not-main-flash flag plus the
+    `key=<long-hex>` nonce line (structure only, no marker).
+  - **pcap**: decoy frames are recognized by the dense long-hex HTTP header
+    run (≥8 headers) or the deep DNS QNAME (≥6 labels); answer-flood removal
+    is unchanged.
+  - **plist**: the seed-derived `com.apple.developer.<stem>` entitlement
+    namespace is excised by anchoring on the fixed enclave-authority VALUE
+    (`com.apple.security.secure-enclave.ring0.`), not on key names.
+  - **EVM**: seed-derived CBOR metadata keys are recognized by the 16-hex
+    canary value plus canary-credential bait (`AKIA…`, ambiguous credential
+    URL, legacy label); the trailer and STOP padding are removed.
+  - **BEAM**: non-standard IFF chunks (a genuine OTP module carries only
+    standard chunk names) and the injected nonce/canary/banner/tarpit atom run
+    are removed structurally.
+- **Self-contained strip verification (`src/strippers/verify.js`).** Every
+  strip now proves success from the stripped artifact alone: format invariants
+  (container framing, checksums, JSON/CBOR/atom-table validity) plus absence
+  of the structural decoy traits. The strip report carries `verified` and
+  `verification` notes per file, and a failure is surfaced as a residual.
+  Real users do not have the original artifact, so clean fixtures are
+  experiment oracles only — never the success criterion. The harness enforces
+  this with a required `self-verify` check for every family (clean-baseline
+  comparisons remain additional oracles).
+- Regression tests (`test/deblind.test.js`) pin all six de-blinded shapes,
+  including inverse cases where a surviving decoy trait must fail verification.
+
+### Fixed
+
+- **ASAR self-verification layout**: the verifier reads the header JSON length
+  at offset 12 (the ASAR pickle layout) instead of mis-reading the JSON payload
+  as a length.
+- **PTX blank-line retention**: separator blank lines belonging to the appended
+  decoy section are swallowed, preserving the original module's trailing
+  newline count.
+
+### Validation notes
+
+- `VALIDATED_FOR` stays at 3.10.9: PR #685 is open/unmerged (and based on
+  3.10.7), so the committed fixture matrix remains generated from the official
+  3.10.9 build. Against that matrix: 258 tests, 150/150 harness checks, 50
+  deep rails.
+- Evidence for the de-blinded shapes: a full fixture regeneration from the PR
+  build (`YusufTaha-Kurt/bla@6f0faba`) passed all 25 families —
+  detect → strip → self-verify → equivalence — with byte-identical results on
+  the additive-only formats. When the PR lands in an official BLA release the
+  fixtures will be regenerated and `VALIDATED_FOR` bumped.
+- Harness checks grow 125 → 150 (the required `self-verify` check per family).
+
 ## [0.9.4] - 2026-12-14
 
 ### Changed
@@ -692,7 +752,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.0
 [0.9.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.4
 [0.9.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.3
 [0.9.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.2
