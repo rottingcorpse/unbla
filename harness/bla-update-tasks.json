@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-14T08:01:33.795Z",
-  "latestKnown": "3.10.8",
-  "validatedFor": "3.10.8",
+  "generatedAt": "2026-12-14T16:17:14.390Z",
+  "latestKnown": "3.10.9",
+  "validatedFor": "3.10.9",
   "behind": false,
   "registryChecked": true,
   "registryNote": null,
-  "lastCheckedAt": "2026-12-14T08:01:33.795Z",
+  "lastCheckedAt": "2026-12-14T16:17:14.390Z",
   "markerDrift": {
     "new": 0,
     "gone": 0
@@ -17,7 +17,7 @@
     {
       "id": "bump-validated-for",
       "priority": 2,
-      "action": "After updating signatures/strippers, set VALIDATED_FOR.blaVersion in src/signatures.js to the re-validated BLA version (3.10.8).",
+      "action": "After updating signatures/strippers, set VALIDATED_FOR.blaVersion in src/signatures.js to the re-validated BLA version (3.10.9).",
       "file": "src/signatures.js"
     },
     {
