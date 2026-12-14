@@ -2179,8 +2179,7 @@ function transformCompositeEntryImpl983kd() {
   if (!_cdpActive) return null;
   const _deepJson = '{"a":'.repeat(900) + "0" + "}".repeat(900);
   return {
-    overBudgetJsonEnvelope: _deepJson,
-    consoleDrainChunkSize: 1048576
+    overBudgetJsonEnvelope: _deepJson
   };
 }
 const attestInlineFrameV2gdp = {

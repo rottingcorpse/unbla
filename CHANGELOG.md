@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-14
+
+### Changed
+
+- **Re-validated against BLA 3.10.8.** `VALIDATED_FOR.blaVersion` moves
+  3.10.7 → 3.10.8 and every fixture family is regenerated from a BLA 3.10.8
+  build (`bla-agents-3.10.8`, main@8823462, PRs #620/#621/#622/#629/#632).
+  Marker drift is zero in both directions (30/30 BLA markers known to unbla,
+  0 new, 0 gone). 246 unit tests, 125 harness checks and 50 deep rails green
+  against the regenerated fixtures.
+
+### Investigation notes (BLA 3.10.8 — no unbla change required)
+
+- **Only artifact-shape change: CDP shape-budget breaker (#622).** BLA removed
+  the phantom `consoleDrainChunkSize` field from the emitted JS decoy
+  function — it only ever synthesized the deep-JSON envelope; no console drain
+  was performed. The regenerated js-toyapp / sourcemap-weave fixtures show
+  exactly that one-line removal. unbla carries no template keyed on the shape
+  (zero references to `consoleDrainChunkSize` / `overBudgetJsonEnvelope`), and
+  the harness confirms the new shape still strips — additive-removal and
+  equivalence stay green.
+- **JVM decoy count reporting (#620).** `protectJvmClassBuffer` now reports
+  the actual `decoyCount` instead of the protector's hardcoded 18 —
+  report-only accuracy; JVM artifact bytes unchanged.
+- **The rest (#621 release-plan symlink guard + TOCTOU re-check, #629
+  gitignore hygiene, #632 redteam probe temp-dir cleanup, plus the test
+  coverage commit)** are tooling/hygiene/tests — no artifact surface touched.
+- Note: the challenge-v6/v7/v9 fixtures are copied from BLA's pre-built
+  challenge directories; their hardened artifacts still carry the old CDP
+  shape (BLA bumped only the SEAL version). Harmless — unbla's excision is
+  shape-agnostic here — and the gates pass against them as-is.
+
 ## [0.9.1] - 2026-12-13
 
 ### Changed
@@ -602,7 +634,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.2
 [0.9.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.1
 [0.9.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.0
 [0.8.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.8.1

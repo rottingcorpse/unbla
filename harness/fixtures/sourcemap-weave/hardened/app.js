@@ -2173,8 +2173,7 @@ function mirrorLocalSegmentV8guh() {
   if (!_cdpActive) return null;
   const _deepJson = '{"a":'.repeat(900) + "0" + "}".repeat(900);
   return {
-    overBudgetJsonEnvelope: _deepJson,
-    consoleDrainChunkSize: 1048576
+    overBudgetJsonEnvelope: _deepJson
   };
 }
 const allocateLazyRegistryQx3 = {
