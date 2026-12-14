@@ -13,7 +13,7 @@
  * $BLA_SRC, or ../bla-src relative to this repo.
  */
 
-import { mkdirSync, cpSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdirSync, cpSync, rmSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join, dirname, resolve } from "node:path";
@@ -147,31 +147,64 @@ console.log("key: " + licenseKey("unbla-fixture-2026"));
 }
 
 // ---------------------------------------------------------------------------
-// 2. challenge-v6 / v7 / v9 — BLA's own A/B crackme artifacts
+// 2. challenge-v6 / v7 / v9 — RE-HARDENED from the in-repo clean trees.
+//
+// The hardened side is produced by running `bla harden` (the BLA build under
+// validation) on harness/challenge-clean/<v>, NOT copied from BLA's published
+// challenge snapshots — those are frozen at older engine versions (v6 = 1.6.1,
+// v7 = never re-hardened with 2.x, v9 = 3.0), so strip checks against them
+// don't exercise the shape the current BLA actually emits. Each version keeps
+// its published hardening recipe where one exists:
+//   v6 — BLA's teaching fixture: the lane-independent gate is deliberate, so
+//        harden's default refusal is overridden (as BLA's own crackme build
+//        does) and the mix/seal WASM ABI exports are preserved.
+//   v7 — no published recipe (snapshot era); plain bankrupt intensity.
+//   v9 — Sovereign: the published 3.0 playbook recipe
+//        (--weave-decoys --self-seal --sidecar-entangle).
+// BLA's --output is a PARTIAL mirror (hardened files only), so unhardened
+// support files (e.g. v7's data/catalog.json) are overlaid from the clean
+// tree — the fixture app must run as a whole.
+// The clean trees double as the no-false-positive detect baseline; they are
+// faithful reconstructions in the same formats (v6 from BLA's public template
+// + demo secrets), vendored under harness/challenge-clean/ so fixture
+// consumption stays bla-src-free.
 // ---------------------------------------------------------------------------
+const challengeRecipes = {
+  v6: ["--allow-lane-independent", "--wasm-preserve-exports", "mix,seal"],
+  v7: [],
+  v9: ["--weave-decoys", "--self-seal", "--sidecar-entangle"],
+};
 for (const v of ["v6", "v7", "v9"]) {
-  const src = join(blaSrc, "challenge", v);
-  if (!existsSync(join(src, "hardened"))) {
-    console.log(`- ${v}: not present in BLA challenge dir, skipped`);
+  const cleanSrc = join(repoRoot, "harness", "challenge-clean", v);
+  if (!existsSync(cleanSrc)) {
+    console.log(`- ${v}: no clean reconstruction under harness/challenge-clean/, skipped`);
     continue;
   }
   const name = `challenge-${v}`;
   const dir = freshFixture(name);
-  for (const item of ["hardened", "src", "run.mjs", "SEAL.json", "seal.json", "README.md", "DESIGN.md"]) {
-    const p = join(src, item);
-    if (existsSync(p)) cpSync(p, join(dir, item), { recursive: true });
-  }
-  // Clean counterpart for the no-false-positive detect test. v6's clean tree
-  // is materialized from BLA's public template + demo secrets (see
-  // harness/challenge-clean/v6); v7/v9 sources were never published, so those
-  // are faithful small reconstructions in the same formats, vendored under
-  // harness/challenge-clean/. Both sides stay in-repo — no bla-src dependency
-  // at fixture-consumption time.
-  const cleanSrc = join(repoRoot, "harness", "challenge-clean", v);
-  if (existsSync(cleanSrc)) {
-    cpSync(cleanSrc, join(dir, "clean"), { recursive: true });
-  }
-  console.log(`✓ ${name} (from BLA challenge/${v})`);
+  cpSync(cleanSrc, join(dir, "clean"), { recursive: true });
+  // Stage the clean tree so BLA can never write state into the in-repo copy.
+  const work = mkdtempSync(join(tmpdir(), "unbla-challenge-"));
+  const app = join(work, "app");
+  cpSync(cleanSrc, app, { recursive: true });
+  harden(app, `unbla-challenge-${v}-seed-1`, join(dir, "hardened"), challengeRecipes[v]);
+  rmSync(work, { recursive: true, force: true });
+  // Overlay unhardened support files the partial mirror omits.
+  const overlayMissing = (src, dest) => {
+    for (const e of readdirSync(src)) {
+      if (e.startsWith(".")) continue;
+      const s = join(src, e);
+      const d = join(dest, e);
+      if (statSync(s).isDirectory()) {
+        mkdirSync(d, { recursive: true });
+        overlayMissing(s, d);
+      } else if (!existsSync(d)) {
+        cpSync(s, d);
+      }
+    }
+  };
+  overlayMissing(cleanSrc, join(dir, "hardened"));
+  console.log(`✓ ${name} (re-hardened from harness/challenge-clean/${v})`);
 }
 
 // ---------------------------------------------------------------------------

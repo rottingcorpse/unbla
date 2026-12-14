@@ -99,13 +99,16 @@ const runners = {
 
   "challenge-v6": (tree) => {
     const dir = unpackDir("v6");
-    // vault.cjs expects core.wasm (+ panel.html) beside it
+    // vault.cjs expects core.wasm (+ panel.html) beside it. BLA's published
+    // snapshot ships the wasm gzipped; our re-hardened fixtures ship it raw.
     for (const f of ["vault.cjs", "panel.html"]) {
       const p = join(tree, f);
       if (existsSync(p)) writeFileSync(join(dir, f), readFileSync(p));
     }
     const gz = join(tree, "core.wasm.gz");
+    const raw = join(tree, "core.wasm");
     if (existsSync(gz)) writeFileSync(join(dir, "core.wasm"), gunzipSync(readFileSync(gz)));
+    else if (existsSync(raw)) writeFileSync(join(dir, "core.wasm"), readFileSync(raw));
     return runNode(join(dir, "vault.cjs"), [WRONG_KEY], { env: { ...process.env } });
   },
 
@@ -122,8 +125,11 @@ const runners = {
       const p = join(tree, f);
       if (existsSync(p)) writeFileSync(join(dir, f), readFileSync(p));
     }
+    // Published snapshot ships the wasm gzipped; re-hardened fixtures raw.
     const gz = join(tree, "core.wasm.gz");
+    const raw = join(tree, "core.wasm");
     if (existsSync(gz)) writeFileSync(join(dir, "core.wasm"), gunzipSync(readFileSync(gz)));
+    else if (existsSync(raw)) writeFileSync(join(dir, "core.wasm"), readFileSync(raw));
     return runNode(join(dir, "license.cjs"), [WRONG_KEY], { env: { ...process.env } });
   },
 };

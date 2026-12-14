@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-14
+
+### Changed
+
+- **Challenge fixtures are now re-hardened, not copied from BLA's published
+  snapshots.** `harness/gen-fixtures.mjs` runs `bla harden` (the BLA build
+  under validation) on `harness/challenge-clean/<v>` for v6/v7/v9, each with
+  its published recipe: v6 keeps BLA's teaching-fixture lane override
+  (`--allow-lane-independent`) plus the `mix,seal` WASM export preservation
+  (mirroring BLA's own crackme build); v7 uses plain bankrupt intensity (no
+  published recipe — its snapshot was never re-hardened with 2.x); v9 uses
+  the Sovereign 3.0 playbook (`--weave-decoys --self-seal
+  --sidecar-entangle`). BLA's `--output` is a partial mirror (hardened files
+  only), so unhardened support files (v7's `data/catalog.json`) are overlaid
+  from the clean tree — the fixture app must run as a whole.
+- **Why:** BLA's published challenge snapshots are frozen at older engine
+  versions (v6 = 1.6.1, v7 = pre-2.x, v9 = 3.0), so strip checks against them
+  never exercised the shapes the current BLA actually emits. The re-hardened
+  fixtures ground detect → strip → equivalence in exactly what BLA 3.10.8
+  produces. Stripping behaviour is unchanged and still honest: woven residuals
+  are reported (v6 panel.html, v7/v9 register-machine), and the wrong-key
+  rejection contract holds on both sides (v6/v9 DENIED, exit 1, hardened and
+  stripped alike).
+- The harness v6/v9 runners now accept raw `core.wasm` alongside BLA's
+  published `core.wasm.gz` packaging.
+- BLA snapshot metadata that no longer describes the fixtures (pre-built
+  `hardened/`, `src/`, `run.mjs`, `SEAL.json`, `README.md`, `DESIGN.md`) was
+  dropped from the challenge fixture dirs; they are fully self-contained
+  (clean + re-hardened hardened).
+- Gates: 246 unit tests, 125/125 harness checks, ALL 50 deep rails against
+  the regenerated fixtures.
+
 ## [0.9.2] - 2026-12-14
 
 ### Changed
@@ -634,7 +666,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.3
 [0.9.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.2
 [0.9.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.1
 [0.9.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.0

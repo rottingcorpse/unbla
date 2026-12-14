@@ -1,0 +1,35 @@
+{
+  "schema": "bla-integrity-coverage/v1",
+  "nodes": [
+    "core.wasm",
+    "license.cjs",
+    "license.cjs#site0",
+    "license.cjs#site1",
+    "panel.html",
+    "policy.py"
+  ],
+  "edges": {
+    "license.cjs#site0": [
+      "core.wasm",
+      "license.cjs",
+      "license.cjs#site1",
+      "panel.html",
+      "policy.py"
+    ],
+    "license.cjs#site1": [
+      "core.wasm",
+      "license.cjs",
+      "license.cjs#site0",
+      "panel.html",
+      "policy.py"
+    ]
+  },
+  "expectedSha256": {
+    "license.cjs": "5950f53d81d245cbaa3d3af9a4514c1f6887dcf1a27a2dc371836e752698441b",
+    "core.wasm": "a8004f73c3c52464942c0337b34320e420326270cc1bd9a87b5ebf6c69901f78",
+    "panel.html": "a7a6f52d8dea0bfd23afd46159aeb17cb9b3360369fa06469a97e88e04b21ddc",
+    "policy.py": "2ae4b93d22daa1ae15858a4781cec053ccc7521c93b2755d98c7497667fb0da2",
+    "license.cjs#site0": "5950f53d81d245cbaa3d3af9a4514c1f6887dcf1a27a2dc371836e752698441b",
+    "license.cjs#site1": "5950f53d81d245cbaa3d3af9a4514c1f6887dcf1a27a2dc371836e752698441b"
+  }
+}
