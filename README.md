@@ -54,7 +54,7 @@ binding rejects any modification; reported honestly, not forced.
 | ASAR | recovered* | decoy entries + integrity recompute; `unpacked` entries preserved |
 | SQLite / GGUF / safetensors | recovered | honey tables, trap columns, decoy metadata |
 | EVM / PTX / BEAM | recovered | trailer + padding, tarpit kernels, decoy chunks/atoms |
-| plist (XML) | recovered | decoy keys; **binary** plists are report-only |
+| plist (XML + binary) | recovered* | decoy keys excised; bplist00 gets pair surgery + canonical re-serialization (BLA rebuilds the container, so recovery is semantic — surviving pairs restored); *non-canonical binaries copied through |
 | UF2 firmware | recovered | decoy not-main-flash blocks removed — output byte-identical to clean |
 | libpcap captures | recovered | marker + answer-flood decoy packets removed — byte-identical; pcapng copied verbatim |
 | Bun standalone | recovered | BLA leaves the binary byte-exact; decoy `.bunfs-snapshot` sidecar dropped |
@@ -64,7 +64,7 @@ binding rejects any modification; reported honestly, not forced.
 | PYC (CPython bytecode) | recovered | marshal decoy trailer truncated + opt-in `--weave-decoys` co_consts weave reversed byte-exactly (decoys removed, shared tuples reconstructed, refs renumbered); anything not invertible with confidence stays an honest residual |
 | JVM (.class) | recovered | decoy constant-pool run + `BlaEnclaveDelegation` attribute removed — byte-identical |
 | APK / ZIP / JAR | recovered* | decoy entries excised + `.dex`/IL2CPP member trailers reversed; BLA rebuilds the archive, so recovery is semantic — surviving entries byte-identical; *non-canonical ZIPs copied through with a residual |
-| binary plist, signed native | residual | report-only today — BLA's layers here are largely **additive** |
+| signed native | residual | report-only today — BLA's layers here are largely **additive** |
 | Sealed artifacts (self-seal, sidecar entanglement) | recovered* | integrity-gate comparisons flipped so stripped artifacts run again; *enforcement disabling (parity), not enforcement restoration |
 
 Most report-only rows are additive in BLA's own source (it appends decoy

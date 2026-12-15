@@ -407,6 +407,20 @@ function buildPlist(dir) {
       "",
     ].join("\n"),
   );
+  // Binary counterpart: BLA re-serializes bplist00 containers, so the
+  // stripped result is checked semantically (plistlib content equality).
+  const script = [
+    "import plistlib, sys",
+    "d = {",
+    "    'CFBundleIdentifier': 'com.roundtrip.tool',",
+    "    'CFBundleName': 'RoundtripTool',",
+    "    'LSMinimumSystemVersion': '14.2',",
+    "    'NSHighResolutionCapable': True,",
+    "}",
+    "with open(sys.argv[1], 'wb') as f:",
+    "    plistlib.dump(d, f, fmt=plistlib.FMT_BINARY)",
+  ].join("\n");
+  runTool("python3", ["-c", script, join(dir, "probe-binary.plist")]);
 }
 function buildPtx(dir) {
   const ptx = [
@@ -688,12 +702,13 @@ function buildDotnet(dir) {
 }
 
 function checkPlist({ originalDir, strippedDir }) {
-  const script = ["import plistlib, json, sys", "print(json.dumps(plistlib.load(open(sys.argv[1],'rb')), sort_keys=True, default=str))"].join("\n");
-  const a = runTool("python3", ["-c", script, join(originalDir, "Info.plist")]);
-  const b = runTool("python3", ["-c", script, join(strippedDir, "Info.plist")]);
+  const script = ["import plistlib, json, sys", "for path in sys.argv[1:]:", "    with open(path, 'rb') as f:", "        print(json.dumps(plistlib.load(f), sort_keys=True, default=str))"].join("\n");
+  const files = ["Info.plist", "probe-binary.plist"];
+  const a = runTool("python3", ["-c", script, ...files.map((f) => join(originalDir, f))]);
+  const b = runTool("python3", ["-c", script, ...files.map((f) => join(strippedDir, f))]);
   if (a.status !== 0 || b.status !== 0) return { ok: false, detail: `plistlib failed: ${b.stderr.slice(0, 120)}` };
   const same = a.stdout.trim() === b.stdout.trim();
-  return { ok: same, detail: same ? "plist content identical" : "plist content differs" };
+  return { ok: same, detail: same ? "plist content identical (XML + binary)" : "plist content differs" };
 }
 function checkSqlite({ originalDir, strippedDir }) {
   const dump = (p) => {

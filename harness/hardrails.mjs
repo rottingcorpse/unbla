@@ -60,7 +60,7 @@ function rail(name, ok, detail = "") {
 // ---------------------------------------------------------------------------
 const MATRIX = {
   // --- fully stripped (real stripper module) ---
-  "apple-plist": { status: "stripped", unbla: "src/strippers/plist.js", note: "decoy plist keys removed" },
+  "apple-plist": { status: "stripped", unbla: "src/strippers/plist.js", note: "decoy plist keys removed; binary plists (bplist00) get pair surgery + canonical re-serialization (semantic recovery)" },
   asar: { status: "stripped", unbla: "src/strippers/asar.js", note: "decoy ASAR entries excised" },
   "erlang-beam": { status: "stripped", unbla: "src/strippers/beam.js", note: "decoy IFF chunks + canary atoms trimmed" },
   "evm-bytecode": { status: "stripped", unbla: "src/strippers/evm.js", note: "shield trailer/canaries removed" },

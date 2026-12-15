@@ -202,15 +202,16 @@ function findFile(tree, re) {
 
 runners["plist-entitlements"] = Object.assign(
   (tree) => {
-    const plist = findFile(tree, /\.plist$/);
-    if (!plist) return { status: 2, stdout: "no plist", stderr: "" };
+    const plists = readdirSync(tree).filter((f) => f.endsWith(".plist")).sort();
+    if (plists.length === 0) return { status: 2, stdout: "no plist", stderr: "" };
     const script = [
       "import plistlib, json, sys",
-      "with open(sys.argv[1], 'rb') as f:",
-      "    obj = plistlib.load(f)",
-      "print(json.dumps(obj, sort_keys=True, default=str))",
+      "for path in sys.argv[1:]:",
+      "    with open(path, 'rb') as f:",
+      "        obj = plistlib.load(f)",
+      "    print(json.dumps(obj, sort_keys=True, default=str))",
     ].join("\n");
-    const r = spawnSync("python3", ["-c", script, plist], { encoding: "utf8", timeout: 30_000 });
+    const r = spawnSync("python3", ["-c", script, ...plists.map((f) => join(tree, f))], { encoding: "utf8", timeout: 30_000 });
     return { status: r.status, stdout: (r.stdout || "").trim(), stderr: r.stderr || "" };
   },
   { baseline: "clean" },
@@ -833,16 +834,38 @@ function checkAdditiveRemoval(name, strippedDir, stripReport) {
     }
   }
   if (name === "plist-entitlements") {
-    const plist = findFileLoose(strippedDir, /\.plist$/);
-    if (!plist) {
-      problems.push("Info.plist missing from stripped tree");
-    } else {
-      const text = readFileSync(plist, "utf8");
-      const blaKeys = text.match(/<key>\s*BLA[A-Za-z0-9_]*/g) || [];
-      if (blaKeys.length) problems.push(`BLA plist keys remain: ${blaKeys.slice(0, 3).join(", ")}`);
-      // original keys must survive
-      for (const k of ["CFBundleIdentifier", "CFBundleName", "LSMinimumSystemVersion", "NSHighResolutionCapable"]) {
-        if (!text.includes(`<key>${k}</key>`)) problems.push(`original key lost: ${k}`);
+    const plists = readdirSync(strippedDir).filter((f) => f.endsWith(".plist")).sort();
+    if (plists.length === 0) {
+      problems.push("no plists in stripped tree");
+    }
+    for (const f of plists) {
+      const p = join(strippedDir, f);
+      const buf = readFileSync(p);
+      if (buf.subarray(0, 8).toString("latin1") === "bplist00") {
+        // binary plist: check via plistlib (independent parser)
+        const script = [
+          "import plistlib, json, sys",
+          "with open(sys.argv[1], 'rb') as fh:",
+          "    print(json.dumps(sorted(plistlib.load(fh).keys())))",
+        ].join("\n");
+        const r = spawnSync("python3", ["-c", script, p], { encoding: "utf8", timeout: 30_000 });
+        if (r.status !== 0) {
+          problems.push(`${f}: plistlib failed on stripped binary plist: ${r.stderr.slice(0, 80)}`);
+          continue;
+        }
+        const keys = JSON.parse(r.stdout.trim());
+        if (keys.some((k) => /^BLA/.test(k))) problems.push(`${f}: BLA keys remain: ${keys.filter((k) => /^BLA/.test(k)).slice(0, 3).join(", ")}`);
+        for (const k of ["CFBundleIdentifier", "CFBundleName", "LSMinimumSystemVersion", "NSHighResolutionCapable"]) {
+          if (!keys.includes(k)) problems.push(`${f}: original key lost: ${k}`);
+        }
+      } else {
+        const text = buf.toString("utf8");
+        const blaKeys = text.match(/<key>\s*BLA[A-Za-z0-9_]*/g) || [];
+        if (blaKeys.length) problems.push(`${f}: BLA plist keys remain: ${blaKeys.slice(0, 3).join(", ")}`);
+        // original keys must survive
+        for (const k of ["CFBundleIdentifier", "CFBundleName", "LSMinimumSystemVersion", "NSHighResolutionCapable"]) {
+          if (!text.includes(`<key>${k}</key>`)) problems.push(`${f}: original key lost: ${k}`);
+        }
       }
     }
   }

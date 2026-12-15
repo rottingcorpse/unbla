@@ -8,7 +8,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stripPlist } from "../src/strippers/plist.js";
+import { stripPlist, parseBplist } from "../src/strippers/plist.js";
+import { verifyStripped } from "../src/strippers/verify.js";
 import { stripAsar } from "../src/strippers/asar.js";
 import { stripEvm } from "../src/strippers/evm.js";
 import { stripPtx } from "../src/strippers/ptx.js";
@@ -49,10 +50,201 @@ test("stripPlist — BLA decoy keys excised, original keys survive", () => {
   assert.equal(r.residual, undefined);
 });
 
-test("stripPlist — binary plist is report-only", () => {
+test("stripPlist — non-canonical binary plist copied through", () => {
   const r = stripPlist(Buffer.from("bplist00\x00\x01\x02\x03binary", "latin1"), { filename: "Info.plist" });
   assert.equal(r.text, undefined, "binary plist copied through");
-  assert.ok(/report-only/i.test(r.residual || ""), "honest residual");
+  assert.ok(/not a canonical binary plist/i.test(r.residual || ""), "honest residual");
+});
+// ---------------------------------------------------------------------------
+// apple-plist — binary (bplist00)
+//
+// Synthetic bplist builder (independent of the production parser): lays out
+// objects contiguously from offset 8 with a minimal offset table + 32-byte
+// trailer, mirroring the canonical shape BLA itself writes.
+// ---------------------------------------------------------------------------
+function bplistString(s) {
+  const data = Buffer.from(s, "utf8");
+  if (data.length < 15) return Buffer.concat([Buffer.from([0x50 | data.length]), data]);
+  const width = data.length <= 0xff ? 1 : data.length <= 0xffff ? 2 : 4;
+  const len = Buffer.alloc(1 + width);
+  len[0] = 0x10 | Math.log2(width);
+  len.writeUIntBE(data.length, 1, width);
+  return Buffer.concat([Buffer.from([0x5f]), len, data]);
+}
+function bplistInt(n) {
+  return Buffer.from([0x10, n]); // 1-byte int (n <= 0xff)
+}
+function bplistTrue() {
+  return Buffer.from([0x09]);
+}
+function bplistDict(refs) {
+  // refs in bplist layout: ALL key refs first, then ALL value refs
+  const n = refs.length / 2;
+  const data = Buffer.alloc(refs.length);
+  refs.forEach((r, i) => data.writeUIntBE(r, i, 1));
+  return Buffer.concat([Buffer.from([0xd0 | Math.min(n, 15)]), data]);
+}
+function bplistDecodeString(object) {
+  const nib = object[0] & 15;
+  let size;
+  let ds;
+  if (nib < 15) {
+    size = nib;
+    ds = 1;
+  } else {
+    const w = 2 ** (object[1] & 15);
+    size = object.readUIntBE(2, w);
+    ds = 2 + w;
+  }
+  return object.subarray(ds, ds + size).toString("utf8");
+}
+/**
+ * Build a canonical bplist: object 0 is the root dict; each pair contributes
+ * a key string + value object. `extra` objects (unreferenced orphans) may be
+ * appended for the orphan-safety test.
+ */
+function buildBplist(pairs, extra = []) {
+  const objects = [];
+  const keyRefs = [];
+  const valRefs = [];
+  for (const [key, value] of pairs) {
+    keyRefs.push(objects.length + 1);
+    valRefs.push(objects.length + 2);
+    objects.push(bplistString(key), value);
+  }
+  // bplist dict layout: ALL key refs first, then ALL value refs
+  const all = [bplistDict([...keyRefs, ...valRefs]), ...objects, ...extra];
+  let tableStart = 8;
+  const offsets = all.map((o) => {
+    const off = tableStart;
+    tableStart += o.length;
+    return off;
+  });
+  const offW = tableStart <= 0xff ? 1 : 2;
+  const table = Buffer.alloc(offsets.length * offW);
+  offsets.forEach((off, i) => table.writeUIntBE(off, i * offW, offW));
+  const trailer = Buffer.alloc(32);
+  trailer[6] = offW;
+  trailer[7] = 1; // ref width
+  trailer.writeBigUInt64BE(BigInt(all.length), 8);
+  trailer.writeBigUInt64BE(BigInt(0), 16); // root = object 0
+  trailer.writeBigUInt64BE(BigInt(tableStart), 24);
+  return Buffer.concat([Buffer.from("bplist00", "ascii"), ...all, table, trailer]);
+}
+function rootKeysOf(parsed) {
+  const rr = parsed.refs[parsed.rootId];
+  const n = rr.length / 2;
+  return rr.slice(0, n).map((id) => bplistDecodeString(parsed.objects[id]));
+}
+const RING0 = "com.apple.security.secure-enclave.ring0.a1b2";
+test("stripBinaryPlist — legacy BLA pairs excised, originals survive", () => {
+  const hard = buildBplist([
+    ["CFBundleIdentifier", bplistString("com.example.calc")],
+    ["NSHighResolutionCapable", bplistTrue()],
+    ["BLAEnclaveAttestationAuthority", bplistString(RING0)],
+    ["BLAEnclaveVsockDelegationCID", bplistInt(16)],
+    ["BLACanaryCredential_0", bplistString("AKIAIOSFODNN7EXAMPLE_x")],
+    ["BLATransportEndpoint_0", bplistString("https://canary:secret@enclave.internal/v1")],
+    ["BLASystemDiagnostic_0", bplistString("[Err] (ECODE) message")],
+  ]);
+  const r = stripPlist(hard, { filename: "probe.plist" });
+  assert.notEqual(r.text, undefined, "stripped output produced");
+  assert.equal(r.residual, undefined);
+  assert.equal(r.confidence, "high");
+  assert.deepEqual(r.removed, [{ kind: "plist-bla-key", count: 5 }]);
+  assert.equal(r.stats.pairsKept, 2);
+  assert.equal(r.stats.objectsDropped, 10);
+  assert.deepEqual(rootKeysOf(parseBplist(r.text)).sort(), ["CFBundleIdentifier", "NSHighResolutionCapable"]);
+});
+test("stripBinaryPlist — namespace family excised under authority anchor", () => {
+  const hard = buildBplist([
+    ["CFBundleIdentifier", bplistString("com.example.calc")],
+    ["com.example.calc.attestation-authority", bplistString(RING0)],
+    ["com.example.calc.vsock-delegation-cid", bplistInt(16)],
+    ["com.example.calc.canary-credential.0", bplistString("tok")],
+  ]);
+  const r = stripPlist(hard);
+  assert.deepEqual(r.removed, [{ kind: "plist-enclave-decoy", count: 3 }]);
+  assert.deepEqual(rootKeysOf(parseBplist(r.text)), ["CFBundleIdentifier"]);
+});
+test("stripBinaryPlist — namespace keys without anchor are NOT excised", () => {
+  const hard = buildBplist([
+    ["com.example.calc.attestation-authority", bplistString("not-the-anchor")],
+    ["CFBundleIdentifier", bplistString("com.example.calc")],
+  ]);
+  const r = stripPlist(hard);
+  assert.equal(r.text, undefined, "copied through — no anchor, no surgery");
+  assert.ok(/no BLA decoy keys found/i.test(r.residual || ""));
+});
+test("stripBinaryPlist — non-scalar BLA value kept with honest residual", () => {
+  // dict value under a BLA key: BLA itself only writes scalars, so this is
+  // not its shape — keep the pair and report honestly.
+  const hard = buildBplist([
+    ["CFBundleIdentifier", bplistString("x")],
+    ["BLACanaryCredential_0", bplistDict([1, 1])],
+  ]);
+  const r = stripPlist(hard);
+  assert.equal(r.text, undefined, "kept — non-scalar value under a BLA key");
+  assert.ok(/non-scalar/i.test(r.residual || ""));
+});
+test("stripBinaryPlist — decoy object shared with an orphan is kept", () => {
+  // Object layout: 0 root, 1 key0, 2 val0, 3 BLA key, 4 shared decoy value,
+  // 5 orphan dict referencing object 4. The pair is excised, but object 4 is
+  // still referenced by the orphan and must not dangle.
+  const orphan = bplistDict([4, 4]);
+  const hard = buildBplist(
+    [
+      ["CFBundleIdentifier", bplistString("x")],
+      ["BLACanaryCredential_0", bplistString("shared-token")],
+    ],
+    [orphan],
+  );
+  const r = stripPlist(hard);
+  assert.notEqual(r.text, undefined);
+  assert.equal(r.residual, undefined, "shared value is not a trait — no residual");
+  const out = parseBplist(r.text);
+  assert.equal(out.objects.length, 5, "root + CFBundle pair + shared value + orphan survive");
+  assert.deepEqual(rootKeysOf(out), ["CFBundleIdentifier"]);
+});
+test("stripBinaryPlist — root not a dictionary copied through", () => {
+  const arr = Buffer.from([0xa1, 0x0]); // 1-element array referencing object 0
+  const all = [arr, bplistString("x")];
+  let tableStart = 8;
+  const offsets = all.map((o) => {
+    const off = tableStart;
+    tableStart += o.length;
+    return off;
+  });
+  const table = Buffer.alloc(2);
+  offsets.forEach((off, i) => table.writeUIntBE(off, i, 1));
+  const trailer = Buffer.alloc(32);
+  trailer[6] = 1;
+  trailer[7] = 1;
+  trailer.writeBigUInt64BE(BigInt(2), 8);
+  trailer.writeBigUInt64BE(BigInt(0), 16);
+  trailer.writeBigUInt64BE(BigInt(tableStart), 24);
+  const buf = Buffer.concat([Buffer.from("bplist00", "ascii"), ...all, table, trailer]);
+  const r = stripPlist(buf);
+  assert.equal(r.text, undefined);
+  assert.ok(/not a dictionary/i.test(r.residual || ""));
+});
+test("stripBinaryPlist — clean binary plist untouched, no residual noise", () => {
+  const clean = buildBplist([
+    ["CFBundleIdentifier", bplistString("com.example.calc")],
+    ["LSMinimumSystemVersion", bplistString("13.0")],
+  ]);
+  const r = stripPlist(clean);
+  assert.equal(r.text, undefined);
+  assert.ok(/no BLA decoy keys found/i.test(r.residual || ""));
+});
+test("verifyStripped(plist) — binary: passes stripped, fails hardened", () => {
+  const hard = buildBplist([
+    ["CFBundleIdentifier", bplistString("x")],
+    ["BLAEnclaveAttestationAuthority", bplistString(RING0)],
+  ]);
+  const r = stripPlist(hard);
+  assert.equal(verifyStripped("plist", r.text).ok, true);
+  assert.equal(verifyStripped("plist", hard).ok, false);
 });
 
 // ---------------------------------------------------------------------------

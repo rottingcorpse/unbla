@@ -262,7 +262,7 @@ export function stripTarget(target, opts = {}) {
         }
         case "plist": {
           result = stripPlist(buf, { filename: full });
-          if (result.text !== undefined) writeFileSync(destPath, result.text, "utf8");
+          if (result.text !== undefined) writeFileSync(destPath, result.text); // string (XML) or Buffer (bplist00)
           else copyFileSync(full, destPath);
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;

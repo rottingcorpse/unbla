@@ -481,7 +481,8 @@ function buildCleanDex() {
 }
 
 // ---------------------------------------------------------------------------
-// 7. plist-entitlements — XML property list; BLA grafts decoy BLA* keys
+// 7. plist-entitlements — XML + binary property lists; BLA grafts decoy
+//    BLA* keys (and, on newer builds, a seed-derived namespace family)
 // ---------------------------------------------------------------------------
 {
   const name = "plist-entitlements";
@@ -508,10 +509,25 @@ function buildCleanDex() {
       "",
     ].join("\n"),
   );
+  // Binary counterpart: same content as bplist00, so the runner's plistlib
+  // equivalence check exercises the binary re-serialization path too.
+  const binScript = [
+    "import plistlib, sys",
+    "d = {",
+    "    'CFBundleIdentifier': 'com.example.calc',",
+    "    'CFBundleName': 'Calc',",
+    "    'LSMinimumSystemVersion': '13.0',",
+    "    'NSHighResolutionCapable': True,",
+    "}",
+    "with open(sys.argv[1], 'wb') as f:",
+    "    plistlib.dump(d, f, fmt=plistlib.FMT_BINARY)",
+  ].join("\n");
+  execFileSync("python3", ["-c", binScript, join(clean, "probe-binary.plist")]);
   try {
     const work = join(dir, ".work");
     mkdirSync(work, { recursive: true });
     cpSync(join(clean, "Info.plist"), join(work, "Info.plist"));
+    cpSync(join(clean, "probe-binary.plist"), join(work, "probe-binary.plist"));
     mkdirSync(join(dir, "hardened"), { recursive: true });
     harden(work, "unbla-plist-seed-1", join(dir, "hardened"));
     rmSync(work, { recursive: true, force: true });

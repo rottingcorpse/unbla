@@ -17,6 +17,7 @@ import { BLA_ATTESTATION_BANNERS } from "../comment-pools.js";
 import { countWasmFlowerBlocks } from "./wasm.js";
 import { pycRootObjectEnd, countDecoyCodeObjects, PYC_TRAILER_MARKERS } from "./pyc.js";
 import { parseZipArchive, recognizeDecoys } from "./archive.js";
+import { parseBplist, decodeStringObject } from "./plist.js";
 import { parseConstantPool } from "./jvm.js";
 const PTX_STRUCT_DECOY_RE =
   /\.visible\s+\.entry\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\s*\(\s*\.param\s+\.u64\s+\1_param_0\s*\)/;
@@ -125,6 +126,28 @@ const VERIFIERS = {
     return result(true, [`record table intact; ${packets} packet(s); no structural decoy frames`]);
   },
   plist(buf) {
+    if (buf.length >= 8 && buf.subarray(0, 8).toString("latin1") === "bplist00") {
+      let parsed;
+      try {
+        parsed = parseBplist(buf);
+      } catch (e) {
+        return result(false, [`not a canonical binary plist (${e.message})`]);
+      }
+      if ((parsed.objects[parsed.rootId][0] >> 4) !== 0xd) {
+        return result(false, ["root object is not a dictionary"]);
+      }
+      const traits = [];
+      for (const object of parsed.objects) {
+        const s = decodeStringObject(object);
+        if (s === null) continue;
+        if (/^BLA[A-Za-z0-9_]*$/.test(s)) traits.push(`legacy key "${s.slice(0, 32)}"`);
+        else if (s.includes(ENCLAVE_AUTHORITY_VALUE_PREFIX)) traits.push("enclave-authority value");
+      }
+      if (traits.length > 0) {
+        return result(false, [`BLA plist decoy traits remain: ${traits.slice(0, 4).join(", ")}${traits.length > 4 ? `, … (${traits.length})` : ""}`]);
+      }
+      return result(true, [`valid binary plist (${parsed.objects.length} objects); no BLA decoy traits`]);
+    }
     const text = buf.toString("utf8");
     if (!text.includes("<plist")) return result(false, ["not an XML plist"]);
     if (text.includes(ENCLAVE_AUTHORITY_VALUE_PREFIX)) {

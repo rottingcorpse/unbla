@@ -7,7 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.14.0] - 2026-12-15
+## [0.15.0] - 2026-12-15
+### Added
+- **Binary plist (bplist00) stripper — BLA's apple-plist shield reversed on
+  the binary representation too.** BLA's `protectBinaryPlist` appends decoy
+  key/value objects to the root dict and re-serializes the whole container
+  (objects contiguous from offset 8, fresh offset table, updated trailer).
+  `src/strippers/plist.js` now parses the binary form strictly (mirroring
+  BLA's admission rules: header/trailer widths, contiguous unique offsets,
+  refs in bounds), excises the same decoy pairs the XML path removes —
+  legacy `BLA*` keys unconditionally, seed-derived namespace families
+  anchored on the enclave-authority value — drops the decoy objects they
+  referenced (never dangling a reference, never dropping content shared with
+  surviving data), and re-serializes canonically: scalars byte for byte,
+  containers with renumbered references, self-verified by re-parse, pair
+  preservation, and a whole-table decoy-trait scan. BLA rebuilds the binary
+  plist itself, so recovery is semantic (same precedent as ASAR/archives);
+  on the fixture shape it lands byte-identical to the clean original.
+- **Binary-plist branch in the `plist` verifier**: strict re-parse + per-
+  object decoy-trait scan (legacy key shapes, enclave-authority value).
+- **`plist-entitlements` fixture family gains `probe-binary.plist`** — the
+  same content as the XML probe in bplist00 form. The harness runner and
+  roundtrip check both plists through python3 `plistlib` (independent
+  parser); the harness additive-removal check is now format-aware.
+### Notes
+- Non-canonical binaries (broken trailer, out-of-bounds refs), non-dict
+  roots, and BLA-shaped keys with non-scalar values are copied through with
+  honest residuals — never bricked.
+- Detection needed no new signatures: decoy keys are ASCII string objects,
+  plaintext in the container; the existing `fmt.plist.*` signatures already
+  detect hardened binaries (verified: confirmed, score 54).
+
+[0.14.0] - 2026-12-15
 ### Added
 - **ZIP/APK archive shield stripper — semantic recovery of BLA's
   archive-zip / android-apk shields.** BLA protects ZIP-shaped archives in
@@ -1102,7 +1133,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.0
 [0.14.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.14.0
 [0.13.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.13.0
 [0.12.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.1
