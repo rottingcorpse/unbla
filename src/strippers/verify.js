@@ -16,6 +16,7 @@ import { hasBlaDecoyComment } from "./javascript.js";
 import { BLA_ATTESTATION_BANNERS } from "../comment-pools.js";
 import { countWasmFlowerBlocks } from "./wasm.js";
 import { pycRootObjectEnd, countDecoyCodeObjects, PYC_TRAILER_MARKERS } from "./pyc.js";
+import { parseZipArchive, recognizeDecoys } from "./archive.js";
 import { parseConstantPool } from "./jvm.js";
 const PTX_STRUCT_DECOY_RE =
   /\.visible\s+\.entry\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\s*\(\s*\.param\s+\.u64\s+\1_param_0\s*\)/;
@@ -364,6 +365,21 @@ const VERIFIERS = {
       return result(false, [`structural co_consts weave remains: ${decoys} decoy \`return None\` code objects`]);
     }
     return result(true, ["marshal root parses to EOF; no decoy trailer or weave code objects"]);
+  },
+  zip(buf) {
+    if (!buf || buf.length < 22) return result(false, ["empty or truncated archive output"]);
+    let parsed;
+    try {
+      parsed = parseZipArchive(buf);
+    } catch (e) {
+      return result(false, [`not a canonical ZIP archive (${e.message})`]);
+    }
+    const { decoy } = recognizeDecoys(parsed.entries);
+    const remaining = parsed.entries.filter((_, i) => decoy[i]).map((e) => e.name);
+    if (remaining.length > 0) {
+      return result(false, [`BLA decoy entries remain: ${remaining.slice(0, 4).join(", ")}${remaining.length > 4 ? `, … (${remaining.length})` : ""}`]);
+    }
+    return result(true, [`valid canonical ZIP (${parsed.entries.length} entries); no BLA decoy traits`]);
   },
   jvm(buf) {
     if (!buf || buf.length < 24 || buf.readUInt32BE(0) !== 0xcafebabe) {

@@ -13,7 +13,7 @@
  * $BLA_SRC, or ../bla-src relative to this repo.
  */
 
-import { mkdirSync, cpSync, rmSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, cpSync, rmSync, writeFileSync, existsSync, readdirSync, statSync, readFileSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join, dirname, resolve } from "node:path";
@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { buildAsar } from "./asar-lib.mjs";
+import { writeZipArchive } from "./zip-lib.mjs";
 import { buildTestWasmWithXorMaskPack } from "../src/strippers/wasm.js";
 import { findWeavablePython3 } from "./weavable-python.mjs";
 
@@ -1019,6 +1020,68 @@ console.log(greet("unbla"));
       console.log(`✓ ${name}`);
     } catch (e) {
       console.log(`- ${name}: javac compile failed (${e.message.slice(0, 60)}), skipped`);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 24. archive-shield — a canonical ZIP + an APK-shaped ZIP, each carrying a
+//     real .dex member. BLA's archive shield appends decoy entries (attestation
+//     manifest, canary tokens, shadow stubs; unsigned APKs additionally get R8
+//     mapping decoys, a decoy AndroidManifest pair, a planted JNI .so, and a
+//     standalone classesN.dex carrying the BLA-DEX-XREF-V1 marker) and hardens
+//     .dex members by appending a decoy trailer outside the declared data
+//     region. The archive stripper excises the decoys, reverses the member
+//     trailer, and re-serializes canonically (semantic recovery — BLA rebuilds
+//     the archive, so decoded-entry equality is the contract). The runner
+//     extracts each archive and runs its entry script, so the hardened⇒stripped
+//     functional guardrail is exercised here too.
+// ---------------------------------------------------------------------------
+{
+  const name = "archive-shield";
+  const dir = freshFixture(name);
+  const dexSrc = join(fixturesRoot, "android-dex", "clean", "classes.dex");
+  if (!existsSync(dexSrc)) {
+    console.log(`- ${name}: android-dex fixture missing (classes.dex member), skipped`);
+  } else {
+    const work = join(dir, ".work");
+    try {
+      mkdirSync(work, { recursive: true });
+      const dex = readFileSync(dexSrc);
+      // Minimal valid IL2CPP global-metadata.dat container (magic 0xFAB11BAF,
+      // v29 layout, zeroed section pairs — BLA admits it and appends its
+      // Tarpit-literal trailer; the stripper truncates back).
+      const il2cpp = Buffer.alloc(256);
+      il2cpp.writeUInt32LE(0xfab11baf, 0);
+      il2cpp.writeUInt32LE(29, 4); // metadata version v29
+      writeFileSync(
+        join(work, "probe.zip"),
+        writeZipArchive([
+          { name: "main.js", data: Buffer.from('console.log("zip-probe-ok");\n', "utf8"), method: 8 },
+          { name: "config/settings.json", data: Buffer.from(JSON.stringify({ probe: "archive-shield", level: 7 }), "utf8"), method: 8 },
+          { name: "classes.dex", data: dex, method: 8 },
+          { name: "global-metadata.dat", data: il2cpp, method: 8 },
+        ]),
+      );
+      writeFileSync(
+        join(work, "probe.apk"),
+        writeZipArchive([
+          { name: "AndroidManifest.xml", data: Buffer.from('<?xml version="1.0" encoding="utf-8"?>\n<manifest package="com.unbla.probe"/>\n', "utf8"), method: 8 },
+          { name: "main.js", data: Buffer.from('console.log("apk-probe-ok");\n', "utf8"), method: 8 },
+          { name: "classes.dex", data: dex, method: 8 },
+          { name: "global-metadata.dat", data: il2cpp, method: 8 },
+        ]),
+      );
+      const clean = join(dir, "clean");
+      mkdirSync(clean, { recursive: true });
+      cpSync(join(work, "probe.zip"), join(clean, "probe.zip"));
+      cpSync(join(work, "probe.apk"), join(clean, "probe.apk"));
+      harden(work, "unbla-archive-shield-seed", join(dir, "hardened"));
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      console.log(`- ${name}: archive fixture failed (${e.message.slice(0, 60)}), skipped`);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

@@ -28,6 +28,7 @@ import { stripBinaryReport } from "./strippers/binary.js";
 import { stripNative } from "./strippers/native.js";
 import { stripDexTrailer } from "./strippers/dex.js";
 import { stripPyc } from "./strippers/pyc.js";
+import { stripArchive } from "./strippers/archive.js";
 import { stripJvmClass } from "./strippers/jvm.js";
 import { verifyStripped } from "./strippers/verify.js";
 import { neutralizeIntegrityGates } from "./strippers/seal.js";
@@ -345,8 +346,9 @@ export function stripTarget(target, opts = {}) {
         }
         case "apk":
         case "zip": {
-          result = stripBinaryReport(buf, { filename: full, format: fmt.format });
-          copyFileSync(full, destPath); // binary: copy as-is, report only
+          result = stripArchive(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath); // not hardened / not invertible: copy as-is
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }

@@ -27,6 +27,7 @@ import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { parseAsar } from "./asar-lib.mjs";
 import { findWeavablePython3 } from "./weavable-python.mjs";
+import { extractZipToDir, parseZipFiles, isBlaDecoyEntryName } from "./zip-lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -659,6 +660,39 @@ if (weavablePy) {
     { baseline: "clean" },
   );
 }
+// ARCHIVE-SHIELD runner: extract each canonical archive and run its entry
+// script. BLA's archive shield is entry-additive (decoy entries) + member
+// trailer based (.dex decoy frame outside the declared data region); the
+// stripper excises the decoys and reverses the member trailer, so the entry
+// script runs identically from the hardened and stripped trees.
+runners["archive-shield"] = (tree) => {
+  let status = 0;
+  let out = "";
+  let err = "";
+  for (const f of ["probe.zip", "probe.apk"]) {
+    const p = join(tree, f);
+    if (!existsSync(p)) return { status: 2, stdout: `no ${f}`, stderr: "" };
+    let buf;
+    try {
+      buf = readFileSync(p);
+    } catch (e) {
+      return { status: 2, stdout: "", stderr: `read ${f}: ${e.message}` };
+    }
+    let dir;
+    try {
+      dir = mkdtempSync(join(tmpdir(), "unbla-arch-"));
+      extractZipToDir(buf, dir);
+    } catch (e) {
+      return { status: 2, stdout: "", stderr: `${f}: ${e.message}` };
+    }
+    const r = spawnSync(process.execPath, [join(dir, "main.js")], { encoding: "utf8", timeout: 30_000 });
+    status = status || (r.status ?? 1);
+    out += (r.stdout || "").trim() + "|";
+    err += (r.stderr || "").trim() + "|";
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return { status, stdout: out, stderr: err };
+};
 // JVM runner: execute the class probe. BLA's JVM shield is strictly additive
 // (decoy CP entries + unknown trailing class attribute); removal restores the
 // class bytes, so stripped == clean and runs identically.
@@ -836,6 +870,34 @@ function checkAdditiveRemoval(name, strippedDir, stripReport) {
           if (MARKERS.some((m) => s.includes(m))) problems.push(`BLA marker remains in ${p}`);
         }
       }
+    }
+  }
+  if (name === "archive-shield") {
+    // BLA's archive shield is entry-additive + member-trailer based: the
+    // stripped archives must keep every original entry (decoded bytes
+    // identical — the DEX member trailer reversed) and carry zero decoy
+    // entries / planted-xref markers.
+    for (const f of ["probe.zip", "probe.apk"]) {
+      const p = join(strippedDir, f);
+      if (!existsSync(p)) {
+        problems.push(`${f} missing from stripped tree`);
+        continue;
+      }
+      let entries;
+      try {
+        entries = parseZipFiles(readFileSync(p));
+      } catch (e) {
+        problems.push(`stripped ${f} unparseable: ${e.message}`);
+        continue;
+      }
+      for (const e of entries) {
+        if (isBlaDecoyEntryName(e.name)) problems.push(`${f}: decoy entry ${e.name} remains`);
+        if (/^classes\d+\.dex$/.test(e.name) && e.data.toString("latin1").includes("BLA-DEX-XREF-V1")) {
+          problems.push(`${f}: planted xref dex ${e.name} remains`);
+        }
+      }
+      if (!entries.some((e) => e.name === "main.js")) problems.push(`${f}: main.js lost from archive`);
+      if (!entries.some((e) => e.name === "classes.dex")) problems.push(`${f}: classes.dex lost from archive`);
     }
   }
   if (name === "native-elf" || name === "native-pe" || name === "native-macho") {

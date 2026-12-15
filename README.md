@@ -63,7 +63,8 @@ binding rejects any modification; reported honestly, not forced.
 | Android DEX | recovered* | appended decoy trailer truncated byte-exactly (validated against BLA's own recognizer thresholds); *internal xref/layout layers reported as residual |
 | PYC (CPython bytecode) | recovered | marshal decoy trailer truncated + opt-in `--weave-decoys` co_consts weave reversed byte-exactly (decoys removed, shared tuples reconstructed, refs renumbered); anything not invertible with confidence stays an honest residual |
 | JVM (.class) | recovered | decoy constant-pool run + `BlaEnclaveDelegation` attribute removed — byte-identical |
-| APK / ZIP, binary plist, signed native | residual | report-only today — BLA's layers here are largely **additive** |
+| APK / ZIP / JAR | recovered* | decoy entries excised + `.dex`/IL2CPP member trailers reversed; BLA rebuilds the archive, so recovery is semantic — surviving entries byte-identical; *non-canonical ZIPs copied through with a residual |
+| binary plist, signed native | residual | report-only today — BLA's layers here are largely **additive** |
 | Sealed artifacts (self-seal, sidecar entanglement) | recovered* | integrity-gate comparisons flipped so stripped artifacts run again; *enforcement disabling (parity), not enforcement restoration |
 
 Most report-only rows are additive in BLA's own source (it appends decoy
@@ -83,7 +84,7 @@ Everything here is tested against real BLA output, not guesses:
 
 ```sh
 npm test                 # unit tests
-npm run harness          # end-to-end: 28 fixture families, clean/hardened pairs, required self-verify
+npm run harness          # end-to-end: 29 fixture families, clean/hardened pairs, required self-verify
 npm run roundtrip        # protect→unprotect on unbla-authored originals (never BLA example baselines) +
                          # functional guardrail: if the hardened artifact runs, the stripped one must run identically
 npm run hardrails        # structural completeness gate — run before releasing

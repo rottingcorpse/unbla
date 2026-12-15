@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-15
+### Added
+- **ZIP/APK archive shield stripper — semantic recovery of BLA's
+  archive-zip / android-apk shields.** BLA protects ZIP-shaped archives in
+  three additive layers: decoy entries appended under
+  `assets/enclave/` + `enclave/` (generic) or `assets/bla-shield/` (APK:
+  additionally R8 mapping decoys, a decoy `AndroidManifest.xml`/`-decoy.xml`
+  pair, a planted `lib/arm64-v8a/libbla_enclave_jni.so`, and a standalone
+  `classesN.dex` whose caller classes carry the `BLA-DEX-XREF-V1` marker);
+  `.dex` members hardened with a decoy trailer appended outside the declared
+  data region; `global-metadata.dat` members with an IL2CPP Tarpit trailer.
+  The new `src/strippers/archive.js` parses BLA's admitted canonical ZIP
+  subset (mirroring its admission rules), recognizes decoys by BLA's exact
+  entry names/shape anchored on the attestation-manifest schema (name
+  impersonation never triggers a destructive rebuild; the planted multidex is
+  recognized by the XREF marker inside its decoded data, never by name — a
+  developer's own `classes.dex` is never a candidate), reverses member
+  hardening (DEX trailers via the standalone stripper's recognizer parity,
+  IL2CPP trailers by validated truncation), and re-serializes canonically.
+  BLA rebuilds the archive itself, so the original compressed bytes are gone
+  after hardening and recovery is semantic — every surviving entry's decoded
+  data is restored byte-exactly (same precedent as ASAR). Self-verified from
+  the hardened artifact alone: re-parse, zero decoy traits, member data
+  preserved; anything not invertible with confidence stays an honest residual.
+- **Detection signatures for archive shields.** Decoy entry names are
+  plaintext in the local/central headers even when entry data is deflated, so
+  name/shape string signatures are the detection floor: attestation manifest,
+  canary tokens, shadow stubs, R8 mapping decoys, JNI decoy `.so`, decoy
+  manifests (weights 4–7; hardened archives detect confirmed).
+- **New fixture family `archive-shield`** — a canonical ZIP + an APK-shaped
+  ZIP, each carrying a real `.dex` member and a minimal valid IL2CPP
+  `global-metadata.dat` container; hardened with BLA at bankrupt intensity.
+  New `harness/zip-lib.mjs` (independent of the production stripper) provides
+  the canonical ZIP writer/parser/extractor the harness and roundtrip use;
+  the harness runner and roundtrip guardrail extract each archive and run its
+  entry script, so the hardened⇒stripped functional guardrail is exercised.
+### Changed
+- Matrix honesty: `jvm-bytecode` and `python-pyc-weave` moved into the
+  stripped section of the hardrails matrix (their strippers shipped in
+  v0.12.0/v0.13.0); `UNBLA_CORE_FORMATS.pyc/.jvm` updated to match.
+- hardrails matrix: `archive` (and `UNBLA_CORE_FORMATS.zip/.apk`) now report
+  stripped via `src/strippers/archive.js`.
+### Notes
+- `.jar` files need no special routing: PK magic routes them through the zip
+  container path, which is exactly how BLA classifies them (archive-zip).
+  Non-canonical ZIPs (real timestamps, extra fields, data descriptors — i.e.
+  anything the system `zip` writes) are refused by BLA itself and copied
+  through by unbla with an honest residual.
+- Signed APKs (`META-INF/*.(SF|RSA|DSA|EC)`) are refused by BLA and were
+  never hardened; unbla leaves them untouched.
+
 ## [0.13.0] - 2026-12-15
 ### Added
 - **PYC stripper — byte-exact reversal of the `--weave-decoys` co_consts
@@ -1051,7 +1102,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.14.0
 [0.13.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.13.0
 [0.12.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.1
 [0.12.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.0

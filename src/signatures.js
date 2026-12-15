@@ -216,6 +216,15 @@ export const CONTENT_SIGNATURES = [
   // the protector must be able to find its own work, so this anchor is the
   // durable detection floor for trailer-only DEX shields.
   { id: "fmt.dex-enclave-decoy-anchor", weight: 6, kind: "string", value: "Lcom/enclave/sgx/TeeAttestationBridge;", cat: "format:dex", note: "BLA DEX trailer decoy anchor (BLA's own inspector keys on it)" },
+  // ---- format: ZIP / APK container (archive.ts). Decoy ENTRY NAMES are
+  // plaintext in the local/central headers even when entry data is deflated,
+  // so name signatures are the detection floor for archive shields. ----
+  { id: "fmt.zip-attestation-manifest", weight: 7, kind: "string", value: "bla-attestation-manifest.json", cat: "format:zip", note: "BLA archive shield attestation-manifest decoy entry" },
+  { id: "fmt.zip-canary-tokens", weight: 5, kind: "string", value: "bla-canary-tokens.txt", cat: "format:zip", note: "BLA archive shield canary decoy entry" },
+  { id: "fmt.zip-shadow-stubs", weight: 5, kind: "regex", value: "(?:assets/bla-shield/tee_bridge_stub_|enclave/shadow_module_)[0-9a-f]{6}\\.(?:properties|json)", cat: "format:zip", note: "BLA archive shield shadow-stub decoy entries" },
+  { id: "fmt.zip-r8-mapping-decoys", weight: 4, kind: "regex", value: "assets/bla-shield/(?:proguard-)?mapping\\.txt", cat: "format:zip", note: "BLA archive shield R8 mapping decoy entries (unsigned APK)" },
+  { id: "fmt.zip-jni-decoy-so", weight: 5, kind: "string", value: "libbla_enclave_jni.so", cat: "format:zip", note: "BLA archive shield planted JNI decoy .so (unsigned APK)" },
+  { id: "fmt.zip-decoy-manifest", weight: 4, kind: "regex", value: "assets/bla-shield/AndroidManifest(?:-decoy)?\\.xml", cat: "format:zip", note: "BLA archive shield decoy AndroidManifest entries (unsigned APK)" },
   { id: "fmt.sqlite-sidecar-view", weight: 6, kind: "string", value: "bla.sidecar.v1", cat: "format:sqlite", note: "BLA SQLite sidecar note view column" },
   // ---- format: WASM (seed-derived custom-section naming, wasm.ts) ----
   { id: "fmt.wasm-shield-schema", weight: 7, kind: "string", value: "bla-wasm-enclave-shield/v1", cat: "format:wasm", note: "BLA WASM enclave shield manifest schema" },

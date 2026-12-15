@@ -39,6 +39,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { findWeavablePython3 } from "./weavable-python.mjs";
+import { writeZipArchive, parseZipFiles, extractZipToDir } from "./zip-lib.mjs";
 import { createRequire } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { buildAsar } from "./asar-lib.mjs";
@@ -312,6 +313,51 @@ function buildPycWeave(dir) {
     { stdio: "pipe" },
   );
   rmSync(src);
+}
+function buildArchiveShield(dir) {
+  // Author a canonical ZIP + an APK-shaped ZIP, each carrying a real .dex
+  // member (our own compiled artifact from the android-dex fixture family).
+  // BLA's archive shield appends decoy entries and hardens .dex members with
+  // an appended trailer; the stripper excises the decoys and reverses the
+  // member trailer, re-serializing canonically (semantic recovery).
+  const dexSrc = join(repoRoot, "harness", "fixtures", "android-dex", "clean", "classes.dex");
+  const dex = readFileSync(dexSrc);
+  writeFileSync(
+    join(dir, "probe.zip"),
+    writeZipArchive([
+      { name: "main.js", data: Buffer.from('console.log("zip-probe-ok");\n', "utf8"), method: 8 },
+      { name: "config/settings.json", data: Buffer.from(JSON.stringify({ probe: RT, level: 7 }), "utf8"), method: 8 },
+      { name: "classes.dex", data: dex, method: 8 },
+    ]),
+  );
+  writeFileSync(
+    join(dir, "probe.apk"),
+    writeZipArchive([
+      { name: "AndroidManifest.xml", data: Buffer.from('<?xml version="1.0" encoding="utf-8"?>\n<manifest package="com.unbla.probe"/>\n', "utf8"), method: 8 },
+      { name: "main.js", data: Buffer.from('console.log("apk-probe-ok");\n', "utf8"), method: 8 },
+      { name: "classes.dex", data: dex, method: 8 },
+    ]),
+  );
+}
+function runArchiveShield(tree) {
+  // Extract each archive and run its entry script — the functional
+  // guardrail's "runs" for a container artifact.
+  let status = 0;
+  let out = "";
+  for (const f of ["probe.zip", "probe.apk"]) {
+    const p = join(tree, f);
+    if (!existsSync(p)) return { status: 2, stdout: `no ${f}` };
+    const dir = mkdtempSync(join(tmpdir(), "unbla-rt-arch-"));
+    try {
+      extractZipToDir(readFileSync(p), dir);
+      const r = spawnSync(process.execPath, [join(dir, "main.js")], { encoding: "utf8", timeout: 60_000 });
+      status = status || (r.status ?? 1);
+      out += (r.stdout || "").trim() + "|";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  return { status, stdout: out };
 }
 function buildJvm(dir) {
   // Author a .java with a nested helper (two class files), compile with javac,
@@ -930,6 +976,41 @@ const FAMILIES = [
     hardenArgs: ["--weave-decoys"],
     check: null,
     runner: (tree) => runTool(findWeavablePython3(), [join(tree, "probe.pyc")], { cwd: tree }),
+  },
+  {
+    // BLA's archive shield appends decoy entries (attestation manifest, canary
+    // tokens, shadow stubs; unsigned APKs: R8 mapping decoys, decoy manifests,
+    // planted JNI .so, planted classesN.dex) and hardens .dex members with a
+    // trailer appended outside the declared data region. BLA rebuilds the
+    // archive, so recovery is semantic: decoded entries byte-identical, decoys
+    // excised. The runner extracts + runs the entry script (guardrail).
+    id: "archive-shield", format: "zip", build: buildArchiveShield, mode: "semantic",
+    toolCheck: () => existsSync(join(repoRoot, "harness", "fixtures", "android-dex", "clean", "classes.dex")),
+    toolName: "android-dex fixture (classes.dex member)",
+    hardenArgs: [],
+    check: ({ originalDir, strippedDir }) => {
+      try {
+        for (const f of ["probe.zip", "probe.apk"]) {
+          const a = parseZipFiles(readFileSync(join(originalDir, f)));
+          const b = parseZipFiles(readFileSync(join(strippedDir, f)));
+          const anames = a.map((e) => e.name).sort();
+          const bnames = b.map((e) => e.name).sort();
+          if (JSON.stringify(anames) !== JSON.stringify(bnames)) {
+            return { ok: false, detail: `${f} entries differ: ${anames.join(",")} vs ${bnames.join(",")}` };
+          }
+          for (const e of a) {
+            const s = b.find((x) => x.name === e.name);
+            if (!s || !s.data.equals(e.data)) {
+              return { ok: false, detail: `${f} entry ${e.name} differs (${e.data.length}B original vs ${s ? s.data.length : 0}B stripped)` };
+            }
+          }
+        }
+        return { ok: true, detail: "archive entries byte-identical (2 archives)" };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+    runner: (tree) => runArchiveShield(tree),
   },
   {
     // BLA's JVM shield appends decoy constant-pool entries + a trailing
