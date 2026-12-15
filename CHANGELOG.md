@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-15
+
+### Changed
+
+- **Re-validated for BLA 3.10.11.** Upstream cut 3.10.11 as a
+  version-bump-only release over 3.10.10 — the protection surface
+  (`src/shields`, `src/engine`) is byte-identical to the 3.10.10 code
+  already validated in v0.11.1 (the shadow-decoy verdict variance, the ASAR
+  sidecar fail-closed fix, and the UF2 `decoyFamilies` metric that shipped
+  in it were re-validated then). `VALIDATED_FOR.blaVersion` bumped
+  3.10.10 -> 3.10.11; no stripper or signature changes were needed.
+
+### Evidence
+
+- `track-bla`: registry 3.10.11, marker drift 0 new / 0 gone, format drift
+  none. `sync-signatures`: NEW(0) / GONE(0) - unbla covers the 3.10.11 build.
+- Gates: 267 unit tests, 150/150 harness checks, 25/25 roundtrip families
+  against the 3.10.11 CLI, 52 structural hardrails (deep), track-bla clean.
+
 ## [0.11.1] - 2026-12-15
 
 ### Fixed
@@ -932,7 +951,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.2
 [0.11.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.1
 [0.11.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.0
 [0.10.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.2
