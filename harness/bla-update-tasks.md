@@ -1,11 +1,12 @@
 # BLA update task list
 
-Generated: 2026-12-15T07:03:10.863Z
+Generated: 2026-12-15T07:38:30.844Z
 - latest bla-agents: **3.10.10**
 - unbla validated for: **3.10.10**
 - behind: **no**
 - marker drift: 0 new / 0 gone
 - format drift: none
+- format changes since 3.10.10: none
 
 ## Tasks
 
@@ -23,4 +24,5 @@ Commands:
 
 - ` npm test`
 - ` npm run harness`
-- ` npm run hardrails`
+- ` npm run roundtrip`
+- ` npm run hardrails -- --deep`

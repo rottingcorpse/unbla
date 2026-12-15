@@ -57,7 +57,12 @@ When BLA ships new versions or merged PRs change its behaviour:
 3. `node harness/sync-signatures.mjs --bla-src ../bla-src` — review NEW/GONE
    markers; add signatures for genuinely new protection markers (review each:
    decoy names, carrier markers, honey tables).
-4. Regenerate fixtures, re-run all gates, then set
+4. `npm run roundtrip` — protect→unprotect on our own freshly authored
+   originals for every format. Pay special attention to the formats `track-bla`
+   lists as changed since the last validated version; any output that differs
+   from our original must be either fully recovered or honestly reported as a
+   residual (and additive layers must come back byte-exact).
+5. Regenerate fixtures, re-run all gates, then set
    `VALIDATED_FOR.blaVersion` in `src/signatures.js` to the re-validated
    version. Behaviour drift that needs no code change still gets pinned with
    tests ground-truthed against a real BLA run.
@@ -67,7 +72,7 @@ When BLA ships new versions or merged PRs change its behaviour:
 A release is a version bump + CHANGELOG entry + annotated tag. Never skip the
 tag: hardrails rail `[8]` fails any published version that lacks one.
 
-1. Gates green: `npm test`, `npm run harness`, `npm run hardrails --deep`.
+1. Gates green: `npm test`, `npm run harness`, `npm run roundtrip`, `npm run hardrails --deep`.
 2. Bump `package.json` → `version` (semver `X.Y.Z`).
 3. `CHANGELOG.md`: move the `[Unreleased]` bullets into a
    `## [X.Y.Z] - YYYY-MM-DD` section; add that section's link ref to the

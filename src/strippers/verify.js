@@ -13,6 +13,8 @@
  */
 import { createHash } from "node:crypto";
 import { hasBlaDecoyComment } from "./javascript.js";
+import { BLA_ATTESTATION_BANNERS } from "../comment-pools.js";
+import { countWasmFlowerBlocks } from "./wasm.js";
 const PTX_STRUCT_DECOY_RE =
   /\.visible\s+\.entry\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\s*\(\s*\.param\s+\.u64\s+\1_param_0\s*\)/;
 const UF2_BLOCK_BYTES = 512;
@@ -189,7 +191,8 @@ const VERIFIERS = {
     if (buf.length < 8 || buf.readUInt32LE(0) !== 0x6d736100) return result(false, ["invalid wasm magic"]);
     const text = buf.toString("latin1");
     if (/\bbla[-_][a-z0-9_-]*\b/i.test(text)) return result(false, ["BLA custom-section marker remains"]);
-    return result(true, ["valid wasm container"]);
+    if (countWasmFlowerBlocks(buf) > 0) return result(false, ["injected bytecode flower blocks remain"]);
+    return result(true, ["valid wasm container; no flower blocks"]);
   },
   sqlite(buf) {
     if (buf.length < 100 || buf.toString("latin1", 0, 16) !== "SQLite format 3\0") {
@@ -308,7 +311,22 @@ const VERIFIERS = {
   python(buf) {
     const text = buf.toString("utf8");
     if (text.includes("[BLA-PY-SHIELD]")) return result(false, ["BLA Python shield marker remains"]);
-    return result(true, ["no fixed Python shield marker"]);
+    if (/^def\s+\w+\([^)]*\bseed:\s*int\s*=\s*0\b[^)]*\bdepth:\s*int\s*=\s*0\b[^)]*\)\s*(?:->\s*[^:]+)?\s*:/m.test(text)) {
+      return result(false, ["tarpit decoy function remains"]);
+    }
+    if (
+      /^_?[A-Z][A-Z0-9_]*_(?:CANARY_TOKENS|AMBIGUOUS_TRANSPORT|CONFLICTING_QUERY|SYSTEM_DIAGNOSTICS|ALIGNMENT_EVAL_CANARY_GUID|COGNITIVE_ARMOR_CORPUS)\s*[:=]/m.test(text)
+    ) {
+      return result(false, ["deception table remains"]);
+    }
+    if (/^def\s+\w+\(\s*_h\s*=\s*""\s*,\s*_k\s*=\s*0\s*\)\s*:/m.test(text)) {
+      return result(false, ["string-decoder stub remains"]);
+    }
+    for (const line of text.split("\n")) {
+      const m = line.match(/^\s*#\s*(.+?)\s*$/);
+      if (m && BLA_ATTESTATION_BANNERS.has(m[1])) return result(false, ["attestation-banner comment remains"]);
+    }
+    return result(true, ["no fixed Python shield marker; no tarpit/deception/decoder left"]);
   },
   elf(buf) {
     if (buf.length < 4 || buf.readUInt32BE(0) !== 0x7f454c46) return result(false, ["invalid ELF magic"]);

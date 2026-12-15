@@ -17,7 +17,7 @@
  *   7. docs present with the required content (usage, honest scope, license)
  *
  * Usage: node harness/hardrails.mjs [--deep]
- *   --deep  also runs: npm test, npm run harness, npm run track-bla
+ *   --deep  also runs: npm test, npm run harness, npm run track-bla, npm run roundtrip
  * Exit: 0 = all rails held, 1 = at least one violation.
  */
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
@@ -314,7 +314,7 @@ console.log("\n[4] fixtures");
 // ---------------------------------------------------------------------------
 console.log("\n[5] harness tooling");
 {
-  for (const f of ["run-harness.mjs", "gen-fixtures.mjs", "sync-signatures.mjs", "track-bla.mjs", "hardrails.mjs"]) {
+  for (const f of ["run-harness.mjs", "gen-fixtures.mjs", "sync-signatures.mjs", "track-bla.mjs", "hardrails.mjs", "roundtrip.mjs"]) {
     rail(`harness/${f} exists`, existsSync(join(here, f)));
   }
   const versionsPath = join(here, "bla-versions.json");
@@ -468,6 +468,9 @@ if (deep) {
   console.log("\n[deep] npm run track-bla");
   const tb = spawnSync("npm", ["run", "track-bla", "--silent"], { cwd: repoRoot, encoding: "utf8", timeout: 180_000 });
   rail("track-bla reports no action required", tb.status === 0, `exit=${tb.status} (BLA update needed?)`);
+  console.log("\n[deep] npm run roundtrip");
+  const rt = spawnSync("npm", ["run", "roundtrip", "--silent"], { cwd: repoRoot, encoding: "utf8", timeout: 1_200_000 });
+  rail("roundtrip (protect->unprotect, our own originals) passes", rt.status === 0, `exit=${rt.status} (see npm run roundtrip)`);
 }
 
 // ---------------------------------------------------------------------------

@@ -80,10 +80,11 @@ unbla-mcp          # stdio JSON-RPC; tools: detect, strip
 Everything here is tested against real BLA output, not guesses:
 
 ```sh
-npm test                 # unit tests (260)
+npm test                 # unit tests
 npm run harness          # end-to-end: 25 fixture families, clean/hardened pairs, required self-verify
+npm run roundtrip        # protect→unprotect on unbla-authored originals (never BLA example baselines)
 npm run hardrails        # structural completeness gate — run before releasing
-npm run track-bla        # check the BLA registry for new versions
+npm run track-bla        # check the BLA registry for new versions / changed format shields
 ```
 
 The harness proves, per format family, that a hardened artifact strips back to
@@ -95,7 +96,7 @@ containers come back byte-identical to the clean image).
 ## Release
 
 Releases are git-only — there is no npm publish. The cycle: gates green
-(`npm test` · `npm run harness` · `npm run hardrails --deep`) → bump
+(`npm test` · `npm run harness` · `npm run roundtrip` · `npm run hardrails --deep`) → bump
 `package.json` → CHANGELOG entry + link refs → README counts if they changed →
 commit & push → cut an **annotated** tag `vX.Y.Z` and push it. `npm run
 hardrails` fails any published version that lacks its tag. Full checklist in

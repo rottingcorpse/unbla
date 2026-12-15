@@ -105,6 +105,25 @@ function formatDrift() {
   return { available: true, blaFormats, unknown };
 }
 
+function formatChanges(validated) {
+  // Which BLA protection surfaces changed since the validated release tag?
+  const tag = `bla-agents-${validated}`;
+  const r = spawnSync(
+    "git",
+    ["-C", blaSrc, "diff", "--name-only", `${tag}..HEAD`, "--", "src/shields", "src/engine", "src/core"],
+    { encoding: "utf8", timeout: 30_000 },
+  );
+  if (r.status !== 0) return null;
+  const files = (r.stdout || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  const formats = [
+    ...new Set(
+      files
+        .filter((f) => f.startsWith("src/shields/formats/"))
+        .map((f) => f.replace(/^.*\/|\.ts$/g, "")),
+    ),
+  ].sort();
+  return { files, formats };
+}
 // ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
@@ -119,6 +138,7 @@ if (reg.ok) latest = semverCompare(reg.version, latest) > 0 ? reg.version : late
 const behind = semverCompare(latest, validated) > 0;
 const drift = markerDrift();
 const fmt = formatDrift();
+const changed = formatChanges(validated);
 
 const tasks = [];
 if (behind) {
@@ -155,6 +175,16 @@ if (fmt.available && fmt.unknown.length) {
     files: ["src/strip.js", "harness/hardrails.mjs"],
   });
 }
+if (changed && changed.files.length) {
+  tasks.push({
+    id: "roundtrip-changed-formats",
+    priority: 1,
+    action: `BLA protection surfaces changed since ${validated}. Re-run the protect->unprotect round-trip gate on fresh authored originals (npm run roundtrip) and inspect the changed formats.`,
+    ...(changed.formats.length ? { formats: changed.formats } : {}),
+    files: changed.files.slice(0, 40),
+    commands: ["npm run roundtrip"],
+  });
+}
 tasks.push({
   id: "bump-validated-for",
   priority: 2,
@@ -165,7 +195,7 @@ tasks.push({
   id: "re-run-verification",
   priority: 1,
   action: "Full verification gate must pass before committing any BLA update.",
-  commands: ["npm test", "npm run harness", "npm run hardrails"],
+  commands: ["npm test", "npm run harness", "npm run roundtrip", "npm run hardrails -- --deep"],
 });
 
 const state = {
@@ -177,6 +207,7 @@ const state = {
   lastCheckedAt: new Date().toISOString(),
   markerDrift: drift.available ? { new: drift.new.length, gone: drift.gone.length } : null,
   formatDrift: fmt.available ? { unknown: fmt.unknown.length } : null,
+  formatChanges: changed ? { formats: changed.formats, files: changed.files.length } : null,
 };
 writeFileSync(VERSIONS_PATH, JSON.stringify(state, null, 2) + "\n");
 writeFileSync(TASKS_JSON, JSON.stringify({ generatedAt: state.lastCheckedAt, ...state, tasks }, null, 2) + "\n");
@@ -190,6 +221,7 @@ const md = [
   `- behind: **${behind ? "YES — update required" : "no"}**`,
   `- marker drift: ${drift.available ? `${drift.new.length} new / ${drift.gone.length} gone` : "unavailable (no BLA source)"}`,
   `- format drift: ${fmt.available ? (fmt.unknown.length ? fmt.unknown.join(", ") : "none") : "unavailable"}`,
+  `- format changes since ${validated}: ${changed ? (changed.files.length ? (changed.formats.length ? changed.formats.join(", ") : `${changed.files.length} file(s)`) : "none") : "unavailable"}`,
   "",
   "## Tasks",
   "",
@@ -208,6 +240,7 @@ console.log(`latest bla-agents: ${latest}${reg.ok ? "" : ` (registry: ${reg.reas
 console.log(`validated for:     ${validated}${behind ? "  ← BEHIND" : ""}`);
 console.log(`marker drift:      ${drift.available ? `${drift.new.length} new, ${drift.gone.length} gone` : "n/a"}`);
 console.log(`format drift:      ${fmt.available ? (fmt.unknown.length ? fmt.unknown.join(", ") : "none") : "n/a"}`);
+console.log(`format changes:    ${changed ? (changed.files.length ? (changed.formats.join(", ") || `${changed.files.length} file(s)`) : "none") : "n/a"}`);
 console.log(`tasks:             ${tasks.length} (written to harness/bla-update-tasks.{json,md})`);
 
 const requireAction = behind || (drift.available && (drift.new.length > 0 || drift.gone.length > 0)) || (fmt.available && fmt.unknown.length > 0);

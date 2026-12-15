@@ -6,9 +6,13 @@
  * indexes). Custom sections do NOT affect WebAssembly.validate() or export
  * execution, so dropping the BLA ones is functionally safe.
  *
- * BLA's transformative WASM protections (export renaming, decoy exports, XOR
- * seals, sealed payloads) are NOT invertible without the seed/key; those are
- * reported as residual, not faked.
+ * Additive layers removed: BLA custom sections, export-flood decoy entries,
+ * and the opaque-false "bytecode flower" blocks injected into every function
+ * body (removed structurally; guarded by WebAssembly.validate()).
+ *
+ * BLA's transformative WASM protections (export renaming, XOR seals, sealed
+ * payloads) are NOT invertible without the seed/key; those are reported as
+ * residual, not faked.
  *
  * Tier 4 exception: BLA-lint-shaped XOR-mask sidecar entitlement packs (a
  * masked blob with its plaintext 32-byte mask beside it in a data section)
@@ -347,6 +351,352 @@ function rewriteExportSection(buf, sectionStart, sectionEnd) {
   return { buffer: Buffer.concat([header, payload]), dropped, suspects };
 }
 
+// ---------------------------------------------------------------------------
+// WASM bytecode flower removal (BLA injectWasmBytecodeFlowerInstructions).
+//
+// BLA sandwiches every hardened function body with stack-neutral opaque-false
+// blocks:  <guard expr> if (void) <pure dead body> end.
+// The guard is one of a small set of algebraic always-zero identities
+// (buildWasmOpaqueFlowerBlock). We decode the instruction stream, verify the
+// guard matches one of those identities structurally (constants checked) and
+// that the dead body is pure and branch-contained, then remove the block. The
+// rewritten module is re-validated with WebAssembly.validate() before use.
+// ---------------------------------------------------------------------------
+function decodeSleb(buf, pos, bits) {
+  let result = 0n, shift = 0n, byte;
+  do {
+    if (pos >= buf.length) return null;
+    byte = buf[pos++];
+    result |= BigInt(byte & 0x7f) << shift;
+    shift += 7n;
+  } while (byte & 0x80);
+  if (shift < BigInt(bits) && (byte & 0x40)) result |= -1n << shift;
+  const mod = 1n << BigInt(bits);
+  result = ((result % mod) + mod) % mod;
+  if (result >= mod >> 1n) result -= mod;
+  return { value: result, next: pos };
+}
+function decodeOneWasmInstr(buf, pos) {
+  const start = pos;
+  const op = buf[pos++];
+  const imm = {};
+  const uleb = () => {
+    const r = decodeLeb128(buf, pos);
+    if (r.next > buf.length || r.next === pos && buf[pos] === undefined) return null;
+    const byte = buf[pos];
+    if (byte === undefined) return null;
+    pos = r.next;
+    return Number(r.value);
+  };
+  switch (op) {
+    case 0x02: case 0x03: case 0x04: {
+      const b = buf[pos];
+      if (b === undefined) return null;
+      if (b === 0x40 || b === 0x7f || b === 0x7e || b === 0x7d || b === 0x7c || b === 0x7b || b === 0x70 || b === 0x6f) {
+        imm.blockType = b; pos++;
+      } else {
+        const r = decodeSleb(buf, pos, 33);
+        if (!r) return null;
+        pos = r.next; imm.blockType = r.value;
+      }
+      break;
+    }
+    case 0x05: case 0x0b: case 0x0f: case 0x1a: case 0x1b:
+      break;
+    case 0x0c: case 0x0d: {
+      const d = uleb(); if (d === null) return null;
+      imm.depth = d; break;
+    }
+    case 0x0e: {
+      const n = uleb(); if (n === null) return null;
+      const targets = [];
+      for (let i = 0; i <= n; i++) { const d = uleb(); if (d === null) return null; targets.push(d); }
+      imm.targets = targets; break;
+    }
+    case 0x10: case 0xd2: { const v = uleb(); if (v === null) return null; imm.index = v; break; }
+    case 0x11: { const a = uleb(); if (a === null) return null; const b = uleb(); if (b === null) return null; imm.typeIdx = a; imm.tableIdx = b; break; }
+    case 0x1c: { const n = uleb(); if (n === null || pos + n > buf.length) return null; imm.count = n; pos += n; break; }
+    case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25: case 0x26: {
+      const v = uleb(); if (v === null) return null; imm.index = v; break;
+    }
+    case 0x28: case 0x29: case 0x2a: case 0x2b: case 0x2c: case 0x2d: case 0x2e: case 0x2f:
+    case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
+    case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: {
+      const a = uleb(); if (a === null) return null; const o = uleb(); if (o === null) return null;
+      imm.align = a; imm.offset = o; break;
+    }
+    case 0x3f: case 0x40: { const v = uleb(); if (v === null) return null; imm.memidx = v; break; }
+    case 0x41: { const r = decodeSleb(buf, pos, 32); if (!r) return null; pos = r.next; imm.value = r.value; break; }
+    case 0x42: { const r = decodeSleb(buf, pos, 64); if (!r) return null; pos = r.next; imm.value = r.value; break; }
+    case 0x43: if (pos + 4 > buf.length) return null; imm.value = buf.readFloatLE(pos); pos += 4; break;
+    case 0x44: if (pos + 8 > buf.length) return null; imm.value = buf.readDoubleLE(pos); pos += 8; break;
+    case 0x50: case 0x51: case 0x52: case 0x53: case 0x54: case 0x55: case 0x56: case 0x57: break;
+    case 0xd0: { const r = decodeSleb(buf, pos, 33); if (!r) return null; pos = r.next; break; }
+    case 0xd1: break;
+    default:
+      if (op >= 0x45 && op <= 0xc4) break; // numeric ops (MVP + sign-extension)
+      return null;
+  }
+  return { op, imm, start, end: pos };
+}
+function tokenizeWasmBody(body, codeStart) {
+  const tokens = [];
+  let pos = codeStart;
+  let level = 0;
+  let closed = false;
+  while (pos < body.length) {
+    const ins = decodeOneWasmInstr(body, pos);
+    if (!ins) return null;
+    let tokLevel = level;
+    if (ins.op === 0x02 || ins.op === 0x03 || ins.op === 0x04) {
+      level++;
+    } else if (ins.op === 0x0b) {
+      level--;
+      tokLevel = level;
+      if (level < 0) closed = true;
+    }
+    tokens.push({ ...ins, level: tokLevel });
+    pos = ins.end;
+    if (closed) break;
+  }
+  if (!closed || pos !== body.length) return null;
+  return tokens;
+}
+function wasmTokenKey(t) {
+  switch (t.op) {
+    case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25: case 0x26:
+      return `${t.op}:${t.imm.index}`;
+    case 0x41: case 0x42:
+      return `${t.op}:${t.imm.value}`;
+    default:
+      return `${t.op}`;
+  }
+}
+/**
+ * Structural match against buildWasmOpaqueFlowerBlock's algebraic always-zero
+ * guard identities. Returns true only when the exact template + constants hold.
+ */
+function matchFlowerGuard(g, paramTypes) {
+  const n = g.length;
+  if (n === 0) return false;
+  const C = (i, v) => g[i].op === 0x41 && g[i].imm.value === BigInt(v);
+  const C64 = (i, v) => g[i].op === 0x42 && g[i].imm.value === BigInt(v);
+  const i32Param = (i) => g[i].op === 0x20 && paramTypes[g[i].imm.index] === 0x7f;
+  const i64Param = (i) => g[i].op === 0x20 && paramTypes[g[i].imm.index] === 0x7e;
+  const K = (i) => wasmTokenKey(g[i]);
+  const same = (a, b) => K(a) === K(b);
+  // T0 — 0-param: ((oddK^2) & 7) ^ 1 === 0
+  if (n === 7 && g[0].op === 0x41 && g[1].op === 0x41 && g[0].imm.value === g[1].imm.value &&
+      (g[0].imm.value & 1n) === 1n && g[2].op === 0x6c && C(3, 7) && g[4].op === 0x71 &&
+      C(5, 1) && g[6].op === 0x73) return true;
+  // T1 — i32 mode 0: (((x^m)|1)^2 & 7) ^ 1 === 0
+  if (n === 15 && i32Param(0) && g[1].op === 0x41 && g[2].op === 0x73 && C(3, 1) && g[4].op === 0x72 &&
+      same(0, 5) && same(1, 6) && same(2, 7) && same(3, 8) && same(4, 9) &&
+      g[10].op === 0x6c && C(11, 7) && g[12].op === 0x71 && C(13, 1) && g[14].op === 0x73) return true;
+  // T2 — i32 mode 1: (y*(y+1)) & 1 === 0
+  if (n === 11 && i32Param(0) && g[1].op === 0x41 && g[2].op === 0x73 &&
+      same(0, 3) && same(1, 4) && same(2, 5) && C(6, 1) && g[7].op === 0x6a && g[8].op === 0x6c &&
+      C(9, 1) && g[10].op === 0x71) return true;
+  // T3 — i32 mode 2: ((z^4) & 15) ^ 1 === 0
+  if (n === 27 && i32Param(0) && g[1].op === 0x41 && g[2].op === 0x73 && C(3, 1) && g[4].op === 0x72 &&
+      same(0, 5) && same(1, 6) && same(2, 7) && same(3, 8) && same(4, 9) && g[10].op === 0x6c &&
+      same(0, 11) && same(1, 12) && same(2, 13) && same(3, 14) && same(4, 15) &&
+      same(0, 16) && same(1, 17) && same(2, 18) && same(3, 19) && same(4, 20) && g[21].op === 0x6c &&
+      g[22].op === 0x6c && C(23, 15) && g[24].op === 0x71 && C(25, 1) && g[26].op === 0x73) return true;
+  // T4 — i32 mode 3: ((u | (u - 1)) <u (u ^ (u - 1))) === 0
+  if (n === 19 && i32Param(0) && g[1].op === 0x41 && g[2].op === 0x73 &&
+      same(0, 3) && same(1, 4) && same(2, 5) && C(6, 1) && g[7].op === 0x6b && g[8].op === 0x72 &&
+      same(0, 9) && same(1, 10) && same(2, 11) &&
+      same(0, 12) && same(1, 13) && same(2, 14) && C(15, 1) && g[16].op === 0x6b &&
+      g[17].op === 0x73 && g[18].op === 0x49) return true;
+  // T5 — i32 mode 4: ((x ^ k) + ((x & k) << 1)) - (x + k) === 0
+  if (n === 13 && i32Param(0) && g[1].op === 0x41 && g[2].op === 0x73 &&
+      same(0, 3) && same(1, 4) && g[5].op === 0x71 && C(6, 1) && g[7].op === 0x74 && g[8].op === 0x6a &&
+      same(0, 9) && same(1, 10) && g[11].op === 0x6a && g[12].op === 0x6b) return true;
+  // T6 — i64: (((x^m)|1)^2 & 7) ^ 1 === 0n -> i64.eqz -> i32.eqz
+  if (n === 17 && i64Param(0) && g[1].op === 0x42 && g[2].op === 0x85 && C64(3, 1) && g[4].op === 0x84 &&
+      same(0, 5) && same(1, 6) && same(2, 7) && same(3, 8) && same(4, 9) &&
+      g[10].op === 0x7e && C64(11, 7) && g[12].op === 0x83 && C64(13, 1) && g[14].op === 0x85 &&
+      g[15].op === 0x50 && g[16].op === 0x45) return true;
+  return false;
+}
+/** Dead body must be pure (no calls/memory/global/local mutation) and branch-contained. */
+function validFlowerBody(tokens, startIdx, endIdx, ifLevel, paramCount) {
+  for (let i = startIdx; i < endIdx; i++) {
+    const t = tokens[i];
+    const op = t.op;
+    if (op === 0x02 || op === 0x03 || op === 0x04 || op === 0x05 || op === 0x0b) continue;
+    if (op === 0x1a || op === 0x1b) continue;
+    if (op === 0x20) { if (t.imm.index >= paramCount) return false; continue; }
+    if (op === 0x41 || op === 0x42 || op === 0x43 || op === 0x44) continue;
+    if (op >= 0x45 && op <= 0x8f) continue;
+    if (op === 0x0c || op === 0x0d) {
+      if (t.imm.depth >= t.level - ifLevel) return false;
+      continue;
+    }
+    if (op === 0x0e) {
+      for (const d of t.imm.targets) if (d >= t.level - ifLevel) return false;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+function stripFlowersFromBody(body, codeStart, paramTypes) {
+  const tokens = tokenizeWasmBody(body, codeStart);
+  if (!tokens) return null;
+  const lesions = [];
+  let removed = 0;
+  let i = 0;
+  while (i < tokens.length) {
+    const t = tokens[i];
+    if (t.op === 0x04 && t.imm.blockType === 0x40 && t.level === 0) {
+      let j = -1;
+      for (let x = i + 1; x < tokens.length; x++) {
+        if (tokens[x].op === 0x0b && tokens[x].level === 0) { j = x; break; }
+      }
+      if (j > i) {
+        let matched = null;
+        for (const L of [7, 15, 11, 27, 19, 13, 17]) {
+          const s = i - L;
+          if (s < 0) continue;
+          if (tokens[s].level !== 0) continue;
+          if (matchFlowerGuard(tokens.slice(s, i), paramTypes)) { matched = s; break; }
+        }
+        if (matched !== null && validFlowerBody(tokens, i + 1, j, 0, paramTypes.length)) {
+          lesions.push([tokens[matched].start, tokens[j].end]);
+          removed++;
+          i = j + 1;
+          continue;
+        }
+      }
+    }
+    i++;
+  }
+  if (removed === 0) return { body, removed: 0 };
+  const parts = [body.subarray(0, codeStart)];
+  let cursor = codeStart;
+  for (const [s, e] of lesions) {
+    parts.push(body.subarray(cursor, s));
+    cursor = e;
+  }
+  parts.push(body.subarray(cursor));
+  return { body: Buffer.concat(parts), removed };
+}
+function parseWasmTypeSection(payload) {
+  let pos = 0;
+  const countR = decodeLeb128(payload, pos); pos = countR.next;
+  const types = [];
+  for (let i = 0; i < Number(countR.value); i++) {
+    if (payload[pos++] !== 0x60) return null;
+    const pc = decodeLeb128(payload, pos); pos = pc.next;
+    const params = [];
+    for (let k = 0; k < Number(pc.value); k++) params.push(payload[pos++]);
+    const rc = decodeLeb128(payload, pos); pos = rc.next;
+    pos += Number(rc.value);
+    types.push(params);
+  }
+  return pos === payload.length ? types : null;
+}
+function parseWasmFunctionSection(payload) {
+  let pos = 0;
+  const countR = decodeLeb128(payload, pos); pos = countR.next;
+  const idxs = [];
+  for (let i = 0; i < Number(countR.value); i++) {
+    const r = decodeLeb128(payload, pos); pos = r.next;
+    idxs.push(Number(r.value));
+  }
+  return pos === payload.length ? idxs : null;
+}
+function stripFlowersFromCode(payload, funcTypes, funcTypeIdx) {
+  let pos = 0;
+  const countR = decodeLeb128(payload, pos); pos = countR.next;
+  const count = Number(countR.value);
+  if (count !== funcTypeIdx.length) return null;
+  const bodies = [];
+  let changed = false;
+  let removedTotal = 0;
+  for (let i = 0; i < count; i++) {
+    const sizeR = decodeLeb128(payload, pos);
+    const size = Number(sizeR.value);
+    const bodyStart = sizeR.next;
+    const bodyEnd = bodyStart + size;
+    if (bodyEnd > payload.length) return null;
+    const body = payload.subarray(bodyStart, bodyEnd);
+    pos = bodyEnd;
+    let p = 0;
+    const lc = decodeLeb128(body, p); p = lc.next;
+    let okLocals = true;
+    for (let l = 0; l < Number(lc.value); l++) {
+      const c = decodeLeb128(body, p); p = c.next;
+      if (p >= body.length) { okLocals = false; break; }
+      const vt = body[p++];
+      if (vt === 0x63 || vt === 0x64) { okLocals = false; break; }
+    }
+    let newBody = body;
+    if (okLocals && p < body.length && body[body.length - 1] === 0x0b) {
+      const typeIdx = funcTypeIdx[i];
+      const paramTypes = funcTypes[typeIdx];
+      if (paramTypes) {
+        const res = stripFlowersFromBody(body, p, paramTypes);
+        if (res && res.removed > 0) {
+          newBody = res.body;
+          changed = true;
+          removedTotal += res.removed;
+        }
+      }
+    }
+    bodies.push(newBody);
+  }
+  if (pos !== payload.length) return null;
+  if (!changed) return { payload, removed: 0 };
+  const out = [encodeLeb128(count)];
+  for (const b of bodies) out.push(encodeLeb128(b.length), b);
+  return { payload: Buffer.concat(out), removed: removedTotal };
+}
+/** Remove BLA bytecode flower blocks from a WASM binary. Returns { buffer, removed }. */
+export function stripWasmFlowers(bytes) {
+  if (bytes.length < 8 || bytes.readUInt32LE(0) !== 0x6d736100) return { buffer: bytes, removed: 0 };
+  let pos = 8;
+  let funcTypes = null, funcTypeIdx = null;
+  const sections = [];
+  while (pos < bytes.length) {
+    const start = pos;
+    const id = bytes[pos++];
+    const sizeR = decodeLeb128(bytes, pos);
+    const size = Number(sizeR.value);
+    const payloadStart = sizeR.next;
+    const end = payloadStart + size;
+    if (end > bytes.length) return { buffer: bytes, removed: 0 };
+    const payload = bytes.subarray(payloadStart, end);
+    if (id === 1) funcTypes = parseWasmTypeSection(payload);
+    else if (id === 3) funcTypeIdx = parseWasmFunctionSection(payload);
+    sections.push({ id, start, end, payload });
+    pos = end;
+  }
+  if (!funcTypes || !funcTypeIdx || pos !== bytes.length) return { buffer: bytes, removed: 0 };
+  let removed = 0;
+  let changed = false;
+  const parts = [bytes.subarray(0, 8)];
+  for (const s of sections) {
+    if (s.id === 10) {
+      const r = stripFlowersFromCode(s.payload, funcTypes, funcTypeIdx);
+      if (r && r.removed > 0) {
+        changed = true;
+        removed += r.removed;
+        parts.push(Buffer.from([10]), encodeLeb128(r.payload.length), r.payload);
+        continue;
+      }
+    }
+    parts.push(bytes.subarray(s.start, s.end));
+  }
+  if (!changed) return { buffer: bytes, removed: 0 };
+  return { buffer: Buffer.concat(parts), removed };
+}
+/** Count BLA flower blocks that would be removed (for self-verification). */
+export function countWasmFlowerBlocks(bytes) {
+  return stripWasmFlowers(bytes).removed;
+}
 /**
  * @param {Buffer} buf
  * @param {{ filename?: string }} opts
@@ -362,20 +712,36 @@ export function stripWasm(buf, opts = {}) {
   if (buf.length < 8 || buf.readUInt32LE(0) !== 0x6d736100) {
     return { text: undefined, removed: [], residual: "not a valid WASM image", confidence: "low" };
   }
+  // Bytecode-flower removal (structural opaque-false blocks). The rewrite is
+  // accepted only when WebAssembly.validate() still accepts the module.
+  let src = buf;
+  try {
+    const fp = stripWasmFlowers(buf);
+    if (fp.removed > 0) {
+      const valid =
+        typeof WebAssembly === "undefined" ||
+        typeof WebAssembly.validate !== "function" ||
+        WebAssembly.validate(new Uint8Array(fp.buffer));
+      if (valid) {
+        src = fp.buffer;
+        bump("wasm-bytecode-flower", fp.removed);
+      }
+    }
+  } catch { /* decode surprise: leave the body bytes untouched */ }
 
-  const out = [buf.subarray(0, 8)]; // keep magic+version
+  const out = [src.subarray(0, 8)]; // keep magic+version
   let offset = 8;
   let keptCustom = 0, droppedCustom = 0;
   let sealedResidual = false;
   let renameSuspects = 0;
 
-  while (offset < buf.length) {
-    const sectionId = buf[offset];
-    const sizeRes = decodeLeb128(buf, offset + 1);
+  while (offset < src.length) {
+    const sectionId = src[offset];
+    const sizeRes = decodeLeb128(src, offset + 1);
     const size = Number(sizeRes.value);
     const sectionStart = offset;
     const sectionEnd = sizeRes.next + size;
-    if (sectionEnd > buf.length || !Number.isFinite(size)) {
+    if (sectionEnd > src.length || !Number.isFinite(size)) {
       // Malformed section: bail out of stripping entirely. Truncating here
       // would silently discard every following section and ship a broken
       // module as a "success" (#review). Caller copies the file unchanged.
@@ -389,12 +755,12 @@ export function stripWasm(buf, opts = {}) {
 
     if (sectionId === 0) {
       // custom section: name (leb128 len + utf8) + data
-      const nameRes = decodeLeb128(buf, sizeRes.next);
+      const nameRes = decodeLeb128(src, sizeRes.next);
       const nameLen = Number(nameRes.value);
       const nameStart = nameRes.next;
-      const name = decodeUtf8(buf, nameStart, nameLen);
+      const name = decodeUtf8(src, nameStart, nameLen);
       const dataStart = nameStart + nameLen;
-      const data = buf.subarray(dataStart, sectionEnd);
+      const data = src.subarray(dataStart, sectionEnd);
 
       const byPrefix = BLA_SECTION_PREFIXES.some((p) => name.startsWith(p));
       const dataStr = data.toString("latin1");
@@ -407,23 +773,23 @@ export function stripWasm(buf, opts = {}) {
         // drop: do not append
       } else {
         keptCustom++;
-        out.push(buf.subarray(sectionStart, sectionEnd));
+        out.push(src.subarray(sectionStart, sectionEnd));
       }
     } else if (sectionId === 7) {
       // export section: drop BLA decoy export entries (flood), keep the rest
-      const rw = rewriteExportSection(buf, sectionStart, sectionEnd);
+      const rw = rewriteExportSection(src, sectionStart, sectionEnd);
       renameSuspects += rw.suspects;
       if (rw.buffer) {
         out.push(rw.buffer);
         bump("bla-decoy-export", rw.dropped);
       } else {
-        out.push(buf.subarray(sectionStart, sectionEnd));
+        out.push(src.subarray(sectionStart, sectionEnd));
       }
     } else {
       // non-custom section: keep byte-exact
-      out.push(buf.subarray(sectionStart, sectionEnd));
+      out.push(src.subarray(sectionStart, sectionEnd));
       // detect sealed/encrypted residual markers in data sections
-      const s = buf.subarray(sectionStart, sectionEnd).toString("latin1");
+      const s = src.subarray(sectionStart, sectionEnd).toString("latin1");
       if (/wasm-seal-xor|sealed_payload|enclave_seal|clear-wasm-seal-magic/.test(s)) sealedResidual = true;
     }
     offset = sectionEnd;
@@ -437,7 +803,7 @@ export function stripWasm(buf, opts = {}) {
   // Tier 4: keyless recovery of XOR-masked entitlement packs (BLA lint shape).
   // Data-section bytes are NOT rewritten (the runtime XOR needs the original
   // bytes); the payload itself is recovered and reported.
-  for (const p of recoverXorMaskedPacks(buf)) {
+  for (const p of recoverXorMaskedPacks(src)) {
     residualParts.push(
       `recovered ${p.blobLen}-byte XOR-masked entitlement pack at memOff=${p.memOff} without a key (data section left byte-exact): salt=${p.salt} rounds=${p.rounds} words=[${p.words.join(", ")}] cipher=${p.cipher.toString("hex")}`,
     );

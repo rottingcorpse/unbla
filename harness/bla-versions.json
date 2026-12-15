@@ -4,12 +4,16 @@
   "behind": false,
   "registryChecked": true,
   "registryNote": null,
-  "lastCheckedAt": "2026-12-15T07:03:10.863Z",
+  "lastCheckedAt": "2026-12-15T07:38:30.844Z",
   "markerDrift": {
     "new": 0,
     "gone": 0
   },
   "formatDrift": {
     "unknown": 0
+  },
+  "formatChanges": {
+    "formats": [],
+    "files": 0
   }
 }

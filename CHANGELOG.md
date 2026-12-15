@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-15
+
+### Added
+
+- **Protect -> unprotect round-trip gate (`npm run roundtrip`,
+  `harness/roundtrip.mjs`).** The gate authors its **own fresh pristine
+  inputs** for 23 format families — never BLA's challenge/example baselines
+  and never the fixture matrix — runs `bla harden` on them itself with a fresh
+  seed, strips with unbla, and asserts recovery:
+  - additive formats (PTX, UF2, pcap, EVM, BEAM, DEX, SQLite, safetensors,
+    GGUF, native ELF/PE/Mach-O, .NET, ...) must come back **byte-exact**
+    against our own original;
+  - woven/transformative formats (JS/TS/HTML/Python/sourcemap/ASAR/WASM) must
+    preserve our authored content or behaviour AND carry an honest residual
+    whenever the output differs from the original;
+  - every case also requires detect-clean on the original, detect-confirmed on
+    our freshly hardened output, and self-verification on every stripped file.
+  Wired into `hardrails --deep` and the release cycle.
+- **`track-bla` reports format shield changes** since the last validated
+  release (`git diff` on `src/shields` since `bla-agents-<validated>`) and adds
+  a round-trip task for changed formats. `re-run-verification` now includes
+  `npm run roundtrip`.
+- **Python structural de-blinded stripping**: tarpit functions are recognized
+  with the `(seed: int = 0, depth: int = 0) -> int` return annotation; the
+  seed-derived deception tables, canary probe function, attestation-banner
+  comment, string decoder and tarpit state/slot/manifest variables are
+  removed; BLA's string-encoded customer literals are decoded back to plain
+  strings using the emitted decoder + state seed. The round-trip recovers our
+  authored Python source **byte-identically** (previously ~40 KB of tarpit
+  remained as "residual").
+- **WASM bytecode flower removal**: BLA's opaque-false `if (void)` blocks
+  injected into function bodies are decoded, validated against the six
+  algebraic zero-guard templates + pure dead-body checks, removed, and the
+  rewritten module re-validated with `WebAssembly.validate()`. Code section
+  matches the original again; the export rename stays as the documented
+  residual. WASM self-verification now fails on surviving flower blocks.
+- Shared `src/strippers/comment-pools.js` for BLA decoy comment pools.
+- Regression tests `test/roundtrip-fixes.test.js` (Python structural strip +
+  literal decoding, WASM flower removal + negative guard case).
+
+### Fixed
+
+- Python stripper missed tarpit functions with return annotations and left
+  ~40 KB of injected preamble in stripped output without a byte-exact recovery.
+- WASM stripper silently left BLA bytecode flower blocks (and did not report
+  them in the residual).
+
+### Evidence
+
+- `npm run roundtrip`: **23/23 families passed, 0 skipped, 0 failed** — our
+  authored originals -> BLA 3.10.10 `harden` -> unbla strip.
+- Gates: 265 unit tests, 150/150 harness checks, deep hardrails incl.
+  round-trip, track-bla 3.10.10.
+
 ## [0.10.2] - 2026-12-15
 
 ### Fixed
@@ -830,7 +884,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.0
 [0.10.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.2
 [0.10.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.1
 [0.10.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.0
