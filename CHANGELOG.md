@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-15
+
+### Fixed
+
+- **JS decoy comments were left in stripped output (strict-verification find).**
+  BLA 3.10.x injects recognisable decoy block comments — tarpit engineering
+  notes, BPE `ref:collationSlot_*` comments, the prompt-completion-poison
+  comment, and attestation banners. The JS stripper removed none of them and
+  reported no residual; in ASAR carriers this showed up as stripped `main.js`
+  at 4012 B vs the original 34 B. The JS stripper now removes these pools
+  (`bla-comment-decoy`) and leaves genuine comments and BLA's deliberately
+  indistinguishable comment-scramble rewrites untouched.
+- **ASAR embedded-JS residual is now propagated** into the ASAR strip report
+  instead of being dropped.
+- **PTX tail whitespace**: removed decoy entries/comments no longer leave
+  trailing blank lines — stripped PTX is byte-identical to the original
+  module.
+- **plist pair removal** swallows the indentation/newlines of the excised
+  entries (stripped file is the hardened input minus decoys; the 1-byte
+  difference from the clean oracle is BLA's hardened plist itself lacking the
+  trailing newline).
+
+### Added
+
+- **JS/ASAR self-verification hardening**: the JS verifier fails if any BLA
+  decoy block comment remains; the ASAR verifier now parses the header,
+  validates each entry's SHA-256 block-integrity metadata when present, and
+  checks embedded JS for honey sourcemaps, carrier IIFEs and decoy comments.
+  Regression tests in `test/deblind.test.js` cover the comment pools and the
+  inverse (surviving decoy comment → verification failure).
+
+### Strict audit results (BLA 3.10.10 matrix, clean used only as an oracle)
+
+- All 25 families self-verify. Byte-identical to clean: android-dex,
+  beam-calc, dotnet-managed, evm-vault, gguf-weave, native-elf,
+  native-macho, native-pe, pcap-capture, ptx-kernels, safetensors-model,
+  uf2-firmware.
+- ASAR: embedded `main.js` is byte-identical to clean (34 B); the archive
+  differs only by BLA's recomputed SHA-256 `integrity` metadata (retained and
+  validated by the self-check).
+- Remaining diffs are woven residuals (JS/Python/WASM/challenges/sourcemap)
+  and SQLite page layout — reported honestly, not stripped.
+- Gates: 260 unit tests, 150/150 harness checks, 50 deep rails.
+
 ## [0.10.1] - 2026-12-15
 
 ### Changed
@@ -786,7 +830,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.10.2...HEAD
+[0.10.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.2
 [0.10.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.1
 [0.10.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.0
 [0.9.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.4

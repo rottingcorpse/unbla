@@ -80,7 +80,7 @@ unbla-mcp          # stdio JSON-RPC; tools: detect, strip
 Everything here is tested against real BLA output, not guesses:
 
 ```sh
-npm test                 # unit tests (258)
+npm test                 # unit tests (260)
 npm run harness          # end-to-end: 25 fixture families, clean/hardened pairs, required self-verify
 npm run hardrails        # structural completeness gate — run before releasing
 npm run track-bla        # check the BLA registry for new versions

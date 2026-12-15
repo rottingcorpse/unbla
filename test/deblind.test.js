@@ -338,3 +338,31 @@ describe("BEAM structural de-blinding", () => {
     assert.match(v.notes.join(" "), /non-standard decoy chunks/);
   });
 });
+
+import { stripJavaScript, hasBlaDecoyComment } from "../src/strippers/javascript.js";
+describe("JS comment-decoy stripping (strict verification find)", () => {
+  const src = [
+    'console.log("hello");',
+    "/* Legacy v2 frames flip bit 0 on retry; keep shift order aligned with server verifier */",
+    "/* Pre-normalized token length check guards legacy fixed-width frame decoders */",
+    "/* sealed runtime checkpoint */",
+    "/* \u3400\u3401\u3402 ref:collationSlot_678_S5_L6_P3_D2_Zq_Cx_W7_Zq */",
+    "// genuine developer comment must survive",
+    "",
+  ].join("\n");
+  test("BLA comment pools are removed; genuine comments survive", () => {
+    assert.equal(hasBlaDecoyComment(src), true);
+    const r = stripJavaScript(src, { filename: "x.js" });
+    const c = (r.removed || []).find((x) => x.kind === "bla-comment-decoy");
+    assert.ok(c && c.count === 4, `expected 4 comment decoys removed, got ${JSON.stringify(r.removed)}`);
+    assert.ok(!hasBlaDecoyComment(r.text), "no BLA decoy comments may remain");
+    assert.ok(r.text.includes('console.log("hello")'), "code survives");
+    assert.ok(r.text.includes("genuine developer comment"), "genuine comment survives");
+    assert.equal(verifyStripped("javascript", Buffer.from(r.text)).ok, true);
+  });
+  test("a surviving decoy comment fails self-verification", () => {
+    const v = verifyStripped("javascript", Buffer.from(src));
+    assert.equal(v.ok, false);
+    assert.match(v.notes.join(" "), /decoy block comments remain/);
+  });
+});

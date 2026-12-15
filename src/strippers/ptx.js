@@ -126,6 +126,10 @@ export function stripPtx(text, opts = {}) {
   if (droppedShield > 0) removed.push({ kind: "ptx-shield-comment", count: droppedShield });
   if (droppedTail > 0) removed.push({ kind: "ptx-diag-comment", count: droppedTail });
   out = kept.join("\n");
+  // Removed decoy entries/comments leave extra trailing blank lines. Normalize
+  // the appended-section tail back to a single final newline — the decoy
+  // section is strictly appended, so the base module's ending is preserved.
+  if (removed.length > 0) out = out.replace(/\n{2,}$/, "\n");
   const remnants =
     STRUCT_DECOY_RE.test(out) ||
     out.includes("BLA-PTX-SHIELD") ||

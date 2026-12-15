@@ -25,7 +25,7 @@ const BLA_KEY_FAMILY_RE = /\bBLA(?:Enclave|Canary|Transport|Diagnostic)[A-Za-z0-
 const SCALAR_VALUE =
   "(?:<string[^>]*>[^<]*</string>|<integer[^>]*>[^<]*</integer>|<real[^>]*>[^<]*</real>|<data[^>]*>[^<]*</data>|<true\\s*/>|<false\\s*/>)";
 const BLA_PAIR_RE = new RegExp(
-  `<key>\\s*(BLA(?:EnclaveAttestationAuthority|EnclaveVsockDelegationCID|CanaryCredential_\\d*|TransportEndpoint_\\d*|SystemDiagnostic_\\d*|[A-Za-z0-9_]*))\\s*</key>\\s*${SCALAR_VALUE}`,
+  `\\s*<key>\\s*(BLA(?:EnclaveAttestationAuthority|EnclaveVsockDelegationCID|CanaryCredential_\\d*|TransportEndpoint_\\d*|SystemDiagnostic_\\d*|[A-Za-z0-9_]*))\\s*</key>\\s*${SCALAR_VALUE}`,
   "g",
 );
 const ANY_BLA_KEY_RE = new RegExp(`<key>\\s*${BLA_KEY_FAMILY_RE.source}`);
@@ -74,7 +74,7 @@ export function stripPlist(buf, opts = {}) {
   let nsCount = 0;
   if (ns) {
     const nsPairRe = new RegExp(
-      `<key>\\s*${ns.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.([^<]+?)\\s*</key>\\s*${SCALAR_VALUE}`,
+      `\\s*<key>\\s*${ns.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.([^<]+?)\\s*</key>\\s*${SCALAR_VALUE}`,
       "g",
     );
     out = out.replace(nsPairRe, () => {

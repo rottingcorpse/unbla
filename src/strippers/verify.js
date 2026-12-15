@@ -12,6 +12,7 @@
  * container, or a report-only format whose protection was not undone).
  */
 import { createHash } from "node:crypto";
+import { hasBlaDecoyComment } from "./javascript.js";
 const PTX_STRUCT_DECOY_RE =
   /\.visible\s+\.entry\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\s*\(\s*\.param\s+\.u64\s+\1_param_0\s*\)/;
 const UF2_BLOCK_BYTES = 512;
@@ -218,12 +219,68 @@ const VERIFIERS = {
     const headerSize = buf.readUInt32LE(4);
     const jsonLen = buf.readUInt32LE(12);
     if (headerSize < 8 || 16 + jsonLen > buf.length) return result(false, ["invalid asar header length"]);
+    let root;
     try {
-      JSON.parse(buf.subarray(16, 16 + jsonLen).toString("utf8"));
+      root = JSON.parse(buf.subarray(16, 16 + jsonLen).toString("utf8"));
     } catch {
       return result(false, ["unparseable asar header"]);
     }
-    return result(true, ["asar header parses"]);
+    if (!root || typeof root !== "object" || !root.files) {
+      return result(false, ["asar root is not a directory node"]);
+    }
+    const base = 8 + headerSize;
+    const problems = [];
+    const walk = (dir, prefix) => {
+      for (const [name, node] of Object.entries(dir.files || {})) {
+        if (!node || typeof node !== "object") continue;
+        if (node.files !== undefined && typeof node.files === "object") {
+          walk(node, prefix + name + "/");
+          continue;
+        }
+        if (node.link !== undefined || node.unpacked === true) continue;
+        const off = Number(node.offset);
+        const size = Number(node.size);
+        if (!Number.isFinite(off) || !Number.isFinite(size) || off < 0 || size < 0 || base + off + size > buf.length) {
+          problems.push(`${prefix + name}: out-of-range offset/size`);
+          continue;
+        }
+        const content = buf.subarray(base + off, base + off + size);
+        // Validate BLA's SHA-256 block-integrity metadata when present.
+        if (node.integrity && node.integrity.algorithm === "SHA256" && Array.isArray(node.integrity.blocks)) {
+          const bs = Number(node.integrity.blockSize) || 4 * 1024 * 1024;
+          const blocks = node.integrity.blocks;
+          const expected = Math.max(1, Math.ceil(content.length / bs));
+          if (blocks.length !== expected) {
+            problems.push(`${prefix + name}: integrity block count mismatch`);
+          } else {
+            for (let i = 0; i < expected; i++) {
+              const hash = createHash("sha256")
+                .update(content.subarray(i * bs, Math.min(content.length, (i + 1) * bs)))
+                .digest("hex");
+              if (hash !== blocks[i]) {
+                problems.push(`${prefix + name}: integrity block ${i} mismatch`);
+                break;
+              }
+            }
+          }
+        }
+        if (/\.(js|cjs|mjs|jsx|ts|tsx|html?)$/i.test(name)) {
+          const text = content.toString("utf8");
+          if (/sourceMappingURL=(enclave|nitro):\/\//.test(text)) {
+            problems.push(`${prefix + name}: honey sourcemap remains`);
+          }
+          if (/\(function _initRuntimeContextService[A-Za-z0-9_]*\(\)/.test(text)) {
+            problems.push(`${prefix + name}: runtime carrier IIFE remains`);
+          }
+          if (hasBlaDecoyComment(text)) {
+            problems.push(`${prefix + name}: BLA decoy comments remain`);
+          }
+        }
+      }
+    };
+    walk(root, "");
+    if (problems.length > 0) return result(false, problems.slice(0, 6));
+    return result(true, ["asar header parses; embedded JS clean; integrity valid"]);
   },
   sourcemap(buf) {
     try {
@@ -239,6 +296,7 @@ const VERIFIERS = {
     if (/\(function _initRuntimeContextService[A-Za-z0-9_]*\(\)/.test(text)) {
       return result(false, ["runtime carrier IIFE remains"]);
     }
+    if (hasBlaDecoyComment(text)) return result(false, ["BLA decoy block comments remain"]);
     return result(true, ["no additive decoy carriers"]);
   },
   typescript(buf) {

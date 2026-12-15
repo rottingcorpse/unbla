@@ -150,6 +150,7 @@ export function stripAsar(buf, opts = {}) {
     let decoyCount = 0;
     let unpackedCount = 0;
     let strippedCount = 0;
+    const embeddedJsResiduals = []; // residual notes from stripped embedded JS
     const keptPayloads = []; // in traversal order; offsets assigned at repack
 
     const walk = (dirNode, prefix = "") => {
@@ -197,12 +198,14 @@ export function stripAsar(buf, opts = {}) {
           // marker hit alone. Only a file that is pure BLA payload (blank
           // after stripping) is dropped.
           try {
-            const res = stripJavaScript(content.toString("utf8"), { filename: name, resolve: !!opts.resolve });
-            if (res.text !== content.toString("utf8")) {
+            const source = content.toString("utf8");
+            const res = stripJavaScript(source, { filename: name, resolve: !!opts.resolve });
+            if (res.text !== source) {
               finalContent = Buffer.from(res.text, "utf8");
               strippedCount++;
               bump("woven-js-decoys-stripped");
             }
+            if (res.residual) embeddedJsResiduals.push(`${relPath}: ${res.residual}`);
           } catch { /* keep original content */ }
           if (dirty && finalContent.toString("utf8").trim() === "") drop = true;
         } else if (dirty) {
@@ -279,9 +282,12 @@ export function stripAsar(buf, opts = {}) {
       return { text: undefined, removed: [], residual: "ASAR repack failed verification; copied through", confidence: "low" };
     }
 
-    const residual = unpackedCount > 0
-      ? `${unpackedCount} unpacked entry/entries live outside the archive and were preserved unstripped`
-      : null;
+    const residualParts = [];
+    if (unpackedCount > 0) {
+      residualParts.push(`${unpackedCount} unpacked entry/entries live outside the archive and were preserved unstripped`);
+    }
+    residualParts.push(...embeddedJsResiduals);
+    const residual = residualParts.length > 0 ? residualParts.join("; ") : null;
     return { text: out, removed, residual, confidence: "high", stats: { decoyFiles: decoyCount, strippedJsFiles: strippedCount, unpackedPreserved: unpackedCount } };
   } catch (e) {
     return { text: undefined, removed: [], residual: `asar strip failed: ${e.message}`, confidence: "low" };
