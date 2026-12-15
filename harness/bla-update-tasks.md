@@ -1,8 +1,8 @@
 # BLA update task list
 
-Generated: 2026-12-14T16:17:14.390Z
-- latest bla-agents: **3.10.9**
-- unbla validated for: **3.10.9**
+Generated: 2026-12-15T07:03:10.863Z
+- latest bla-agents: **3.10.10**
+- unbla validated for: **3.10.10**
 - behind: **no**
 - marker drift: 0 new / 0 gone
 - format drift: none
@@ -11,7 +11,7 @@ Generated: 2026-12-14T16:17:14.390Z
 
 ### [P2] bump-validated-for
 
-After updating signatures/strippers, set VALIDATED_FOR.blaVersion in src/signatures.js to the re-validated BLA version (3.10.9).
+After updating signatures/strippers, set VALIDATED_FOR.blaVersion in src/signatures.js to the re-validated BLA version (3.10.10).
 
 File: `src/signatures.js`
 

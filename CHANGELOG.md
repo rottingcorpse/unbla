@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-15
+
+### Changed
+
+- **Re-validated against BLA 3.10.10.** `VALIDATED_FOR.blaVersion` moves
+  3.10.9 → 3.10.10 (`bla-agents-3.10.10`, main@a3f086c; ~25 PRs merged).
+  258 unit tests, 150 harness checks and 50 deep rails green.
+
+### Investigation notes (BLA 3.10.10 — no unbla change required)
+
+- **Artifact-neutral by re-hardening:** all 25 fixture families were
+  regenerated with BLA 3.10.10's own `harden` and are **byte-identical** to
+  the committed 3.10.9 fixtures (`git status harness/fixtures/` empty).
+  Marker drift is 0/0 (30/30 BLA markers known to unbla, 0 new, 0 gone).
+- **What changed, all non-shape:**
+  - `native.ts` — ELF extended-numbering resolution (e_phnum/e_shnum/
+    e_shstrndx sentinels resolved from section header 0) and PE u32
+    virtual-range overflow guards; injection declines extended-numbered
+    ELF/overflowing PE instead of rewriting sentinels. Plus a file-backed
+    twin of the EOF-hazard probe for the MCP write planner.
+  - `mobile-game.ts` — DEX auditor composition floor (tarpit serial run ≥12
+    + TeeAttestationBridge + Tpm2 KeyUnsealerStub); IL2CPP admission
+    refuses declared sections overrunning EOF. Trailer bytes unchanged.
+  - `erlang-beam.ts` — auditor now requires the decoded marker atom;
+    `bun-standalone.ts` — file-backed graph-detection twin.
+  - `ast-shield.ts` — opt-in per-call `llmDirectives` override +
+    `deceptionNodesInjected` count; `deception/index.ts` —
+    `diagnosticPlatform` option (no call site passes it yet, default
+    catalog unchanged).
+  - `protector.ts` / `auditor.ts` — rename-skip warnings, deception-node
+    totals and structural recognizer reporting.
+  - Remaining merges: docs, CI hardening, tests, release-hygiene/filecap,
+    site-sync and manifest-verification checks.
+
 ## [0.10.0] - 2026-12-14
 
 ### Added
@@ -752,7 +786,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.1
 [0.10.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.0
 [0.9.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.4
 [0.9.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.9.3
