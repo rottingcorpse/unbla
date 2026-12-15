@@ -27,6 +27,8 @@ import { stripPcap } from "./strippers/pcap.js";
 import { stripBinaryReport } from "./strippers/binary.js";
 import { stripNative } from "./strippers/native.js";
 import { stripDexTrailer } from "./strippers/dex.js";
+import { stripPyc } from "./strippers/pyc.js";
+import { stripJvmClass } from "./strippers/jvm.js";
 import { verifyStripped } from "./strippers/verify.js";
 import { neutralizeIntegrityGates } from "./strippers/seal.js";
 import { FILE_MARKERS } from "./signatures.js";
@@ -318,8 +320,29 @@ export function stripTarget(target, opts = {}) {
           if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
           break;
         }
-        case "pyc":
-        case "jvm":
+        case "pyc": {
+          // BLA's Python shield appends a marshal decoy trailer after the root
+          // object (strictly additive: root written back byte-for-byte). The
+          // trailer is truncated byte-exactly. The opt-in structural co_consts
+          // weave (--weave-decoys) modifies the root object and is detected and
+          // named as residual rather than faked.
+          result = stripPyc(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath); // unparseable: copy as-is
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
+        case "jvm": {
+          // BLA's JVM shield appends decoy CONSTANT_Utf8 entries after the
+          // original constant pool plus a trailing BlaEnclaveDelegation class
+          // attribute (unknown attrs are ignored by the JVM). Both are strictly
+          // additive; removal restores the original class bytes.
+          result = stripJvmClass(buf, { filename: full });
+          if (result.text !== undefined) writeFileSync(destPath, result.text);
+          else copyFileSync(full, destPath); // unparseable/not hardened: copy as-is
+          if (result.residual) report.residual.push(`${rel}: ${result.residual}`);
+          break;
+        }
         case "apk":
         case "zip": {
           result = stripBinaryReport(buf, { filename: full, format: fmt.format });

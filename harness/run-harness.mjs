@@ -625,6 +625,31 @@ runners["sourcemap-weave"] = Object.assign(
   },
   { baseline: "clean" },
 );
+// PYC runner: execute the compiled probe. BLA's python shield appends a
+// marshal decoy trailer after the root code object (root written back
+// byte-for-byte); truncation recovers it, so stripped == clean byte-for-byte
+// and runs identically.
+runners["pyc-probe"] = Object.assign(
+  (tree) => {
+    const pyc = findFile(tree, /^probe\.pyc$/);
+    if (!pyc) return { status: 2, stdout: "no probe.pyc", stderr: "" };
+    const r = spawnSync("python3", [pyc], { encoding: "utf8", timeout: 30_000 });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
+// JVM runner: execute the class probe. BLA's JVM shield is strictly additive
+// (decoy CP entries + unknown trailing class attribute); removal restores the
+// class bytes, so stripped == clean and runs identically.
+runners["jvm-probe"] = Object.assign(
+  (tree) => {
+    const main = findFile(tree, /^RtMain\.class$/);
+    if (!main) return { status: 2, stdout: "no RtMain.class", stderr: "" };
+    const r = spawnSync("java", ["-cp", tree, "RtMain"], { encoding: "utf8", timeout: 30_000 });
+    return { status: r.status, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+  },
+  { baseline: "clean" },
+);
 
 function isIntegrityRejection(res) {
   const text = (res.stdout || "") + (res.stderr || "");

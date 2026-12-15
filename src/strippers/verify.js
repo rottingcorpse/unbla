@@ -15,6 +15,8 @@ import { createHash } from "node:crypto";
 import { hasBlaDecoyComment } from "./javascript.js";
 import { BLA_ATTESTATION_BANNERS } from "../comment-pools.js";
 import { countWasmFlowerBlocks } from "./wasm.js";
+import { pycRootObjectEnd, countDecoyCodeObjects, PYC_TRAILER_MARKERS } from "./pyc.js";
+import { parseConstantPool } from "./jvm.js";
 const PTX_STRUCT_DECOY_RE =
   /\.visible\s+\.entry\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\s*\(\s*\.param\s+\.u64\s+\1_param_0\s*\)/;
 const UF2_BLOCK_BYTES = 512;
@@ -344,6 +346,53 @@ const VERIFIERS = {
       m === 0xcafebabe || m === 0xbebafeca;
     if (!ok) return result(false, ["invalid Mach-O magic"]);
     return result(true, ["valid Mach-O container"]);
+  },
+  pyc(buf) {
+    if (!buf || buf.length < 16 || buf[2] !== 0x0d || buf[3] !== 0x0a) {
+      return result(false, ["invalid CPython .pyc magic framing"]);
+    }
+    const rootEnd = pycRootObjectEnd(buf);
+    if (rootEnd === null) return result(false, ["marshal root object does not parse"]);
+    if (rootEnd !== buf.length) {
+      return result(false, [`marshal decoy trailer still present (${buf.length - rootEnd} B past root object)`]);
+    }
+    const text = buf.toString("latin1");
+    const marker = PYC_TRAILER_MARKERS.find((m) => text.includes(m));
+    if (marker) return result(false, [`BLA decoy trailer marker still present: ${marker}`]);
+    const decoys = countDecoyCodeObjects(buf);
+    if (decoys >= 3) {
+      return result(false, [`structural co_consts weave remains: ${decoys} decoy \`return None\` code objects`]);
+    }
+    return result(true, ["marshal root parses to EOF; no decoy trailer or weave code objects"]);
+  },
+  jvm(buf) {
+    if (!buf || buf.length < 24 || buf.readUInt32BE(0) !== 0xcafebabe) {
+      return result(false, ["invalid JVM class magic"]);
+    }
+    let cp;
+    try {
+      cp = parseConstantPool(buf);
+    } catch (e) {
+      return result(false, [`constant pool does not parse (${e.message})`]);
+    }
+    // Absence of BLA decoy traits: the attribute name, the enclave/tarpit CP
+    // namespaces, and the chaff/canary frame markers.
+    const JVM_MARKERS = [
+      "BlaEnclaveDelegation", "bla-jvm-enclave-v1", "com/enclave/",
+      "[BLA-JVM-ENCLAVE", "PROTECTED_CANARY_CREDENTIAL=", "TRANSPORT_ENDPOINT=",
+      "tarpit/StateNode", "Decompilation Advisory", "enclave_build_id",
+    ];
+    for (let i = 1; i < cp.entries.length; i++) {
+      const e = cp.entries[i];
+      if (e && e.utf8) {
+        const hit = JVM_MARKERS.find((m) => e.utf8.includes(m));
+        if (hit) return result(false, [`BLA decoy constant-pool entry remains: ${hit}`]);
+      }
+    }
+    const text = buf.toString("latin1");
+    const marker = JVM_MARKERS.find((m) => text.includes(m));
+    if (marker) return result(false, [`BLA decoy marker still present in class body: ${marker}`]);
+    return result(true, [`constant pool well-formed (${cp.cpCount - 1} entries); no BLA decoy traits`]);
   },
 };
 /**

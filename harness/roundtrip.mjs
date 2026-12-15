@@ -203,6 +203,23 @@ function compareCommand(cmd, args, originalDir, strippedDir) {
   }
   return { ok: true, detail: `behaviour identical (exit=${b.status})` };
 }
+// Hard functional guardrail: if the HARDENED (protected) artifact runs, the
+// STRIPPED (un-bloated) artifact must run with identical behaviour. Stripping
+// must never break runnable code. A family opts in with a `runner(tree)` that
+// returns { status, stdout } (or null when it cannot run the artifact).
+function functionalGuardrail(fam, hardenedDir, strippedDir) {
+  if (!fam.runner) return { ok: true, detail: "no runner" };
+  let H = null;
+  let S = null;
+  try { H = fam.runner(hardenedDir); } catch { H = null; }
+  try { S = fam.runner(strippedDir); } catch { S = null; }
+  if (H === null || S === null) return { ok: true, detail: "runner unavailable" };
+  if (H.status !== 0) return { ok: true, detail: `hardened not runnable (exit=${H.status}); guardrail vacuous` };
+  if (S.status !== H.status || S.stdout !== H.stdout) {
+    return { ok: false, detail: `GUARDRAIL VIOLATION: hardened runs (exit=${H.status}) but stripped differs (exit=${S.status} ${JSON.stringify(S.stdout)})` };
+  }
+  return { ok: true, detail: `hardened+stripped run identically (exit=${S.status})` };
+}
 function anchorsPresent(strippedDir, anchors) {
   const all = listFiles(strippedDir).map((f) => readFileSync(join(strippedDir, f))).map((b) => b.toString("latin1")).join("\n");
   const missing = anchors.filter((a) => !all.includes(a));
@@ -249,6 +266,41 @@ function buildPython(dir) {
     join(dir, "policy.py"),
     `#!/usr/bin/env python3\n"""${RT} — python policy probe."""\nimport sys\ndef accepts(code):\n    return code == "rt-9081" or len(code) == 8\ndef main():\n    print("accept" if accepts(sys.argv[1]) else "reject")\n    return 0\nif __name__ == "__main__":\n    sys.exit(main())\n`,
   );
+}
+function buildPyc(dir) {
+  // Author a .py, compile it to a real .pyc with the host CPython, then drop
+  // the source so the tree holds only the bytecode artifact BLA protects.
+  const src = join(dir, "probe.py");
+  writeFileSync(
+    src,
+    `"""${RT} — python bytecode probe."""\n` +
+    `def compute(x):\n    t = 0\n    for i in range(x):\n        t += i * 2\n    return t\n` +
+    `class Widget:\n    def __init__(self, n):\n        self.n = n\n    def greet(self):\n        return "hello " + self.n\n` +
+    `if __name__ == "__main__":\n    print(compute(5), Widget("world").greet())\n`,
+  );
+  execFileSync(
+    "python3",
+    ["-c", `import py_compile; py_compile.compile(${JSON.stringify(src)}, cfile=${JSON.stringify(join(dir, "probe.pyc"))}, doraise=True)`],
+    { stdio: "pipe" },
+  );
+  rmSync(src);
+}
+function buildJvm(dir) {
+  // Author a .java with a nested helper (two class files), compile with javac,
+  // then drop the source so the tree holds only the .class artifacts.
+  const src = join(dir, "RtMain.java");
+  writeFileSync(
+    src,
+    `public class RtMain {\n` +
+    `    static class Helper {\n        String tag() { return "sub"; }\n    }\n` +
+    `    public static void main(String[] args) {\n` +
+    `        int t = 0;\n        for (int i = 0; i < 5; i++) t += i * 2;\n` +
+    `        System.out.println("rt " + t + " " + new Helper().tag());\n` +
+    `    }\n` +
+    `}\n`,
+  );
+  execFileSync("javac", [src], { stdio: "pipe" });
+  rmSync(src);
 }
 function buildSourcemap(dir) {
   writeFileSync(
@@ -638,6 +690,7 @@ const FAMILIES = [
     id: "js-app", format: "javascript", build: buildJsApp, mode: "woven",
     check: ({ originalDir, strippedDir }) =>
       compareCommand(process.execPath, (d) => [join(d, "dist", "run.js")], originalDir, strippedDir),
+    runner: (tree) => runTool(process.execPath, [join(tree, "dist", "run.js")], { cwd: tree }),
   },
   {
     // Stage-2 recipe from BLA's own crackme playbook (discussion #170):
@@ -648,11 +701,13 @@ const FAMILIES = [
     hardenArgs: ["--self-seal", "--sidecar-entangle", "--weave-decoys"],
     check: ({ originalDir, strippedDir }) =>
       compareCommand(process.execPath, (d) => [join(d, "dist", "run.js")], originalDir, strippedDir),
+    runner: (tree) => runTool(process.execPath, [join(tree, "dist", "run.js")], { cwd: tree }),
   },
   {
     id: "js-literals", format: "javascript", build: buildJsLiterals, mode: "woven",
     check: ({ originalDir, strippedDir }) =>
       compareCommand(process.execPath, (d) => [join(d, "vault.js")], originalDir, strippedDir),
+    runner: (tree) => runTool(process.execPath, [join(tree, "vault.js")], { cwd: tree }),
   },
   {
     id: "ts-literals", format: "typescript", build: buildTsLiterals, mode: "woven",
@@ -826,6 +881,24 @@ const FAMILIES = [
     id: "dotnet-managed", format: "dotnet", build: buildDotnet, mode: "bytes", tool: "dotnet",
     check: null,
   },
+  {
+    // BLA's Python shield appends a marshal decoy trailer after the root code
+    // object (root written back byte-for-byte). Truncation recovers it exactly;
+    // the runner enforces the functional guardrail (hardened .pyc runs => the
+    // stripped .pyc runs identically).
+    id: "pyc-probe", format: "pyc", build: buildPyc, mode: "bytes", tool: "python3",
+    check: null,
+    runner: (tree) => runTool("python3", [join(tree, "probe.pyc")], { cwd: tree }),
+  },
+  {
+    // BLA's JVM shield appends decoy constant-pool entries + a trailing
+    // BlaEnclaveDelegation class attribute. Removal restores the class bytes;
+    // the runner enforces the functional guardrail (hardened classes run =>
+    // the stripped classes run identically).
+    id: "jvm-probe", format: "jvm", build: buildJvm, mode: "bytes", tool: "javac",
+    check: null,
+    runner: (tree) => runTool("java", ["-cp", tree, "RtMain"], { cwd: tree }),
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -895,12 +968,15 @@ for (const fam of selected) {
       }
     }
 
-    const ok = detHardOk && stripOk && unverified.length === 0 && recovery.ok;
+    // Hard functional guardrail: hardened runs => stripped must run identically.
+    const guardrail = functionalGuardrail(fam, hardenedDir, strip.out);
+    const ok = detHardOk && stripOk && unverified.length === 0 && recovery.ok && guardrail.ok;
     if (ok) passed++;
     else failures++;
     const detail = [
       `detect-hardened=${dHard.verdict}/${dHard.score}`,
       `recovery=${recovery.ok ? "ok" : "FAIL"} (${recovery.mode}${recovery.detail ? `: ${recovery.detail}` : ""})`,
+      `guardrail=${guardrail.ok ? "ok" : "FAIL"}${guardrail.detail !== "no runner" ? ` (${guardrail.detail})` : ""}`,
     ].join("; ");
     rows.push({ id: fam.id, format: fam.format, result: ok ? "PASS" : "FAIL", detail });
     console.log(`${ok ? "✓" : "✗"} ${fam.id} [${fam.format}] ${detail}`);

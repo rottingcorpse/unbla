@@ -99,6 +99,22 @@ function findDotnet() {
   } catch { /* not on PATH */ }
   return null;
 }
+/** Locate a working python3 on PATH. Null when absent. */
+function findPython3() {
+  try {
+    execFileSync("python3", ["--version"], { stdio: "pipe" });
+    return "python3";
+  } catch { /* not on PATH */ }
+  return null;
+}
+/** Locate a working javac on PATH. Null when absent. */
+function findJavac() {
+  try {
+    execFileSync("javac", ["-version"], { stdio: "pipe" });
+    return "javac";
+  } catch { /* not on PATH */ }
+  return null;
+}
 
 console.log(`BLA source: ${blaSrc}`);
 console.log(`Fixtures:   ${fixturesRoot}\n`);
@@ -862,6 +878,93 @@ console.log(greet("unbla"));
     } finally {
       rmSync(join(dir, ".work"), { recursive: true, force: true });
       rmSync(work2, { recursive: true, force: true });
+    }
+  }
+}
+// ---------------------------------------------------------------------------
+// 21. pyc-probe — a real CPython .pyc compiled from an authored source. BLA's
+//     python shield appends a marshal decoy trailer after the root code object
+//     (root written back byte-for-byte); truncation recovers it exactly. The
+//     runner executes the probe so the hardened⇒stripped functional guardrail
+//     is exercised here too.
+// ---------------------------------------------------------------------------
+{
+  const name = "pyc-probe";
+  const dir = freshFixture(name);
+  const python = findPython3();
+  if (!python) {
+    console.log(`- ${name}: python3 unavailable, skipped`);
+  } else {
+    const work = join(dir, ".work");
+    try {
+      mkdirSync(work, { recursive: true });
+      const src = join(work, "probe.py");
+      writeFileSync(
+        src,
+        `"""unbla fixture — deterministic bytecode probe."""\n` +
+        `def compute(x):\n    t = 0\n    for i in range(x):\n        t += i * 2\n    return t\n` +
+        `class Widget:\n    def __init__(self, n):\n        self.n = n\n` +
+        `    def greet(self):\n        return "hello " + self.n\n` +
+        `print(compute(5), Widget("world").greet())\n`,
+      );
+      const pyc = join(work, "probe.pyc");
+      execFileSync(
+        python,
+        ["-c", `import py_compile; py_compile.compile(${JSON.stringify(src)}, cfile=${JSON.stringify(pyc)}, doraise=True)`],
+        { stdio: "pipe" },
+      );
+      rmSync(src); // the tree holds only the bytecode artifact BLA protects
+      const clean = join(dir, "clean");
+      mkdirSync(clean, { recursive: true });
+      cpSync(pyc, join(clean, "probe.pyc"));
+      harden(work, "unbla-pyc-probe-seed", join(dir, "hardened"));
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      console.log(`- ${name}: pyc compile failed (${e.message.slice(0, 60)}), skipped`);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+}
+// ---------------------------------------------------------------------------
+// 22. jvm-probe — a real .class compiled from an authored source with a nested
+//     helper (two class files). BLA's JVM shield appends decoy CONSTANT_Utf8
+//     entries after the original constant pool plus a trailing
+//     BlaEnclaveDelegation class attribute; removal restores the class bytes.
+//     The runner executes the probe so the functional guardrail is exercised.
+// ---------------------------------------------------------------------------
+{
+  const name = "jvm-probe";
+  const dir = freshFixture(name);
+  const javac = findJavac();
+  if (!javac) {
+    console.log(`- ${name}: javac unavailable, skipped`);
+  } else {
+    const work = join(dir, ".work");
+    try {
+      mkdirSync(work, { recursive: true });
+      const src = join(work, "RtMain.java");
+      writeFileSync(
+        src,
+        `public class RtMain {\n` +
+        `    static class Helper {\n        String tag() { return "sub"; }\n    }\n` +
+        `    public static void main(String[] args) {\n` +
+        `        int t = 0;\n        for (int i = 0; i < 5; i++) t += i * 2;\n` +
+        `        System.out.println("rt " + t + " " + new Helper().tag());\n    }\n}\n`,
+      );
+      execFileSync(javac, [src], { cwd: work, stdio: "pipe" });
+      rmSync(src); // the tree holds only the .class artifacts
+      const clean = join(dir, "clean");
+      mkdirSync(clean, { recursive: true });
+      for (const f of readdirSync(work)) {
+        if (f.endsWith(".class")) cpSync(join(work, f), join(clean, f));
+      }
+      harden(work, "unbla-jvm-probe-seed", join(dir, "hardened"));
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      console.log(`- ${name}: javac compile failed (${e.message.slice(0, 60)}), skipped`);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
     }
   }
 }

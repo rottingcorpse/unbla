@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+### Added
+- **PYC stripper — byte-exact marshal-trailer recovery.** BLA's python shield
+  appends a run of marshal string decoys (advisory/canary/transport records)
+  after the root code object and writes the root back byte-for-byte. The new
+  stripper walks the marshal stream (CODE layouts for CPython 3.7–3.15, keyed
+  by magic number exactly as BLA's own layout table does) and truncates the
+  trailer — recovering the original bytes. The opt-in `--weave-decoys` layer
+  (decoy `return None` code objects spliced into `co_consts`) is detected by
+  its byte signature and reported as residual — reversing it needs marshal
+  re-serialization, which is never faked.
+- **JVM stripper — byte-exact class recovery.** BLA's JVM shield appends a run
+  of unreferenced `CONSTANT_Utf8` decoys after the original constant pool plus
+  a trailing `BlaEnclaveDelegation` class attribute whose `name_index` anchors
+  the decoy region. The stripper validates the region (trailing-Utf8-only,
+  abuts the body, unreferenced by any member) and removes it, restoring the
+  original class bytes; anything it cannot prove additive is copied through.
+- **Hard functional guardrail in the roundtrip gate.** If the hardened
+  (protected) artifact runs, the stripped (un-bloated) artifact must run with
+  identical behaviour — a violation fails the gate. Wired for `js-app`,
+  `js-stage2`, `js-literals`, and the new `pyc-probe` / `jvm-probe` families.
+- **`pyc-probe` + `jvm-probe` fixture families** (harness now 27): authored
+  sources compiled with the real toolchain (CPython `py_compile`, `javac`),
+  hardened by real `bla harden` runs; detect-clean, self-verify, and clean-
+  baseline equivalence all pass.
+- Self-contained verifiers for `pyc` (root parses to EOF, no trailer markers,
+  no weave code objects) and `jvm` (well-formed CP, no enclave/tarpit decoy
+  traits), so a successful strip is provable from the hardened artifact alone.
+### Evidence
+- 292 unit tests (19 new: fixture-backed byte identity + synthetic refusal
+  cases for both strippers), 162/162 harness checks, 27/27 roundtrip families
+  against BLA 3.10.11, 52 structural hardrails (deep), track-bla clean.
+- PYC: 4/4 authored corpus shapes + fixture strip byte-identical (7.4 KB
+  trailer recovered); weave mode detects 24–30 decoys, strips the trailer,
+  reports residual honestly. JVM: 11/11 authored corpus shapes (interfaces,
+  enums, generics, inner/anonymous classes, lambdas, streams, 2-slot
+  Long/Double CP entries) + fixture strip byte-identical (84 decoy entries +
+  attribute removed).
+### Changed
+- `pyc` and `jvm` move from report-only to recovered in the strip dispatch;
+  `apk`/`zip` stay report-only. README recovery matrix updated.
+
 ## [0.11.2] - 2026-12-15
 
 ### Changed
@@ -951,7 +993,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.0
 [0.11.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.2
 [0.11.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.1
 [0.11.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.0
