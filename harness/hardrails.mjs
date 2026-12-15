@@ -219,9 +219,16 @@ console.log("\n[3] stripper wiring");
     .join("\n");
   const strippers = readdirSync(join(repoRoot, "src", "strippers")).filter((f) => f.endsWith(".js"));
   const orphans = [];
+  // Dispatched = referenced by strip.js, or referenced by a module that strip.js
+  // references (submodule pattern: pyc-weave.js is wired under pyc.js, which
+  // avoids a circular import with pyc.js's own marshal parser). A module
+  // referenced only by other unreferenced modules is still an orphan.
+  const stripSrc = new Map(strippers.map((f) => [f, readFileSync(join(repoRoot, "src", "strippers", f), "utf8")]));
+  const wired = new Set(strippers.filter((f) => stripJs.includes(f.replace(/\.js$/, ""))));
   for (const f of strippers) {
     const mod = f.replace(/\.js$/, "");
-    if (!stripJs.includes(mod)) orphans.push(`${f} not dispatched`);
+    const dispatched = wired.has(f) || strippers.some((g) => g !== f && wired.has(g) && stripSrc.get(g).includes(mod));
+    if (!dispatched) orphans.push(`${f} not dispatched`);
     if (!testText.includes(mod)) orphans.push(`${f} not tested`);
   }
   rail("every stripper dispatched + tested", orphans.length === 0, orphans.join("; "));

@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { buildAsar } from "./asar-lib.mjs";
 import { buildTestWasmWithXorMaskPack } from "../src/strippers/wasm.js";
+import { findWeavablePython3 } from "./weavable-python.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -927,7 +928,62 @@ console.log(greet("unbla"));
   }
 }
 // ---------------------------------------------------------------------------
-// 22. jvm-probe — a real .class compiled from an authored source with a nested
+// 22. pyc-weave-probe — a real CPython .pyc compiled with a WEAVABLE CPython
+//     (3.11/3.12) from an authored source whose constants are shared across
+//     functions, then hardened with BLA's opt-in `--weave-decoys`. BLA splices
+//     decoy `return None` CODE objects into every code object's co_consts and
+//     reconstructs the shared tuples (one inline-registered owner + backward
+//     TYPE_REF holders, with every non-singleton element promoted). The pyc-weave
+//     stripper reverses this byte-exactly. The runner executes the probe with the
+//     same weavable interpreter so the hardened⇒stripped functional guardrail is
+//     exercised. Skipped when no weavable CPython is present (the structural
+//     reversal stays covered by unit tests + the self-contained verifier).
+// ---------------------------------------------------------------------------
+{
+  const name = "pyc-weave-probe";
+  const dir = freshFixture(name);
+  const py = findWeavablePython3();
+  if (!py) {
+    console.log(`- ${name}: no weavable CPython (3.11/3.12) available, skipped`);
+  } else {
+    const work = join(dir, ".work");
+    try {
+      mkdirSync(work, { recursive: true });
+      const src = join(work, "probe.py");
+      writeFileSync(
+        src,
+        `"""unbla fixture — deterministic bytecode probe with shared constants."""\n` +
+        `def label():\n    return "unbla-weave-probe"\n` +
+        `def ratio():\n    return 2.5\n` +
+        `def coords():\n    return (7, 11)\n` +
+        `def compute(x):\n    t = 0\n    for i in range(x):\n        t += i * 2\n    return t\n` +
+        `def same_label():\n    return "unbla-weave-probe"\n` +
+        `def same_ratio():\n    return 2.5\n` +
+        `def same_coords():\n    return (7, 11)\n` +
+        `if __name__ == "__main__":\n` +
+        `    print(label(), same_label(), ratio(), same_ratio(), coords(), same_coords(), compute(5))\n`,
+      );
+      const pyc = join(work, "probe.pyc");
+      execFileSync(
+        py,
+        ["-c", `import py_compile; py_compile.compile(${JSON.stringify(src)}, cfile=${JSON.stringify(pyc)}, doraise=True)`],
+        { stdio: "pipe" },
+      );
+      rmSync(src); // the tree holds only the bytecode artifact BLA protects
+      const clean = join(dir, "clean");
+      mkdirSync(clean, { recursive: true });
+      cpSync(pyc, join(clean, "probe.pyc"));
+      harden(work, "unbla-pyc-weave-probe-seed", join(dir, "hardened"), ["--weave-decoys"]);
+      console.log(`✓ ${name}`);
+    } catch (e) {
+      console.log(`- ${name}: pyc weave fixture failed (${e.message.slice(0, 60)}), skipped`);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
+}
+// ---------------------------------------------------------------------------
+// 23. jvm-probe — a real .class compiled from an authored source with a nested
 //     helper (two class files). BLA's JVM shield appends decoy CONSTANT_Utf8
 //     entries after the original constant pool plus a trailing
 //     BlaEnclaveDelegation class attribute; removal restores the class bytes.

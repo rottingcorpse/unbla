@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { parseAsar } from "./asar-lib.mjs";
+import { findWeavablePython3 } from "./weavable-python.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -638,6 +639,26 @@ runners["pyc-probe"] = Object.assign(
   },
   { baseline: "clean" },
 );
+// PYC-WEAVE runner: execute the compiled probe with a WEAVABLE CPython (3.11/
+// 3.12) — a .pyc is version-specific, so only the matching interpreter loads it.
+// BLA's opt-in --weave-decoys splices decoy CODE objects into co_consts and
+// reconstructs the shared tuples; the pyc-weave stripper reverses this
+// byte-exactly, so stripped == clean and runs identically. Registered only when
+// a weavable interpreter is present; otherwise equivalence degrades to
+// "no runner" (report-only) — the structural reversal stays covered by the
+// detect/strip/additive-removal checks and the unit tests, never a fail.
+const weavablePy = findWeavablePython3();
+if (weavablePy) {
+  runners["pyc-weave-probe"] = Object.assign(
+    (tree) => {
+      const pyc = findFile(tree, /^probe\.pyc$/);
+      if (!pyc) return { status: 2, stdout: "no probe.pyc", stderr: "" };
+      const r = spawnSync(weavablePy, [pyc], { encoding: "utf8", timeout: 30_000 });
+      return { status: r.status ?? 1, stdout: (r.stdout || "").trim(), stderr: (r.stderr || "").trim() };
+    },
+    { baseline: "clean" },
+  );
+}
 // JVM runner: execute the class probe. BLA's JVM shield is strictly additive
 // (decoy CP entries + unknown trailing class attribute); removal restores the
 // class bytes, so stripped == clean and runs identically.

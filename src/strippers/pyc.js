@@ -20,11 +20,13 @@
  * This stripper inverts layer 1 byte-exactly: it walks the marshal stream to
  * the end of the root object and truncates the trailer, recovering the original
  * bytes (verified byte-identical against real `bla harden` runs and against
- * CPython's own `marshal.load` end-offset). Layer 2 is detected (the decoy
- * `return None` code-object bodies are a crisp byte signature) and reported
- * honestly as residual — reversing it needs a full marshal re-serialization,
- * which is deliberately not faked.
+ * CPython's own `marshal.load` end-offset). Layer 2 is inverted byte-exactly by
+ * `pyc-weave.js` (structural recognition + decoy removal + reference-table
+ * renumbering + original-registration restoration, validated against the
+ * format's own invariants). When the weave cannot be inverted with confidence,
+ * the decoys are reported honestly as residual rather than faked.
  */
+import { reverseWeave } from "./pyc-weave.js";
 
 const FLAG_REF = 0x80;
 const T = {
@@ -247,14 +249,37 @@ export function stripPyc(buf, opts = {}) {
   const out = Buffer.concat([buf.subarray(0, 16), root]);
 
   if (decoys >= 3) {
-    // Weave mode: trailer removed, but decoy code objects live inside the root
-    // object's co_consts and need marshal re-serialization to remove. Report
-    // honestly rather than fake a byte-exact recovery.
+    // Weave mode: attempt a byte-exact structural reversal (decoy removal +
+    // owner/holder tuple reconstruction + reference-table renumbering +
+    // original-registration restoration). Trust it only when the re-serialized
+    // artifact both passes the in-tree verifier and is free of decoy traits by
+    // the same byte detector this stripper reports with; otherwise report the
+    // decoys honestly as residual rather than fake a recovery.
+    let reversed;
+    try {
+      reversed = reverseWeave(buf);
+    } catch {
+      reversed = { buffer: undefined, fullyReversed: false, stats: {} };
+    }
+    if (reversed.fullyReversed && countDecoyCodeObjects(reversed.buffer) === 0) {
+      stats.hardened = true;
+      stats.weaveReversed = true;
+      stats.decoysRemoved = reversed.stats.decoysRemoved;
+      stats.trailerBytes = trailerBytes;
+      const removed = [];
+      if (trailerBytes > 0) removed.push({ kind: "marshal-decoy-trailer", count: trailerBytes });
+      removed.push({ kind: "co_consts-weave-decoys", count: reversed.stats.decoysRemoved });
+      return { text: reversed.buffer, removed, residual: undefined, confidence: "high", stats };
+    }
+    // Could not reverse with confidence (e.g. BLA equal-tuple Q, or decoy traits
+    // that survive re-serialization): honest residual, original root preserved.
     stats.hardened = true;
+    stats.weaveReversed = false;
+    if (reversed.stats.verifyError) stats.weaveVerifyError = reversed.stats.verifyError;
     return {
       text: out,
       removed: trailerBytes > 0 ? [{ kind: "marshal-decoy-trailer", count: trailerBytes }] : [],
-      residual: `BLA structural co_consts weave: ${decoys} decoy \`return None\` code objects remain inside the root object (reversing them requires marshal re-serialization); ${trailerBytes > 0 ? `marshal decoy trailer (${trailerBytes} B) removed; ` : ""}original code object preserved byte-for-byte`,
+      residual: `BLA structural co_consts weave: ${decoys} decoy \`return None\` code objects remain inside the root object (not reversed with confidence); ${trailerBytes > 0 ? `marshal decoy trailer (${trailerBytes} B) removed; ` : ""}original code object preserved byte-for-byte`,
       confidence: "medium",
       stats,
     };

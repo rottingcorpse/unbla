@@ -15,14 +15,18 @@ import * as fsMod from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripPyc, layoutForMagic, countDecoyCodeObjects, pycRootObjectEnd } from "../src/strippers/pyc.js";
+import { reverseWeave } from "../src/strippers/pyc-weave.js";
 import { stripJvmClass, parseConstantPool } from "../src/strippers/jvm.js";
 import { verifyStripped } from "../src/strippers/verify.js";
 
 const { existsSync, readFileSync } = fsMod;
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PYC_FIXTURE = join(repoRoot, "harness", "fixtures", "pyc-probe");
+const PYC_WEAVE_FIXTURE = join(repoRoot, "harness", "fixtures", "pyc-weave-probe");
 const JVM_FIXTURE = join(repoRoot, "harness", "fixtures", "jvm-probe");
 const hasPyc = existsSync(join(PYC_FIXTURE, "clean", "probe.pyc")) && existsSync(join(PYC_FIXTURE, "hardened", "probe.pyc"));
+const hasPycWeave =
+  existsSync(join(PYC_WEAVE_FIXTURE, "clean", "probe.pyc")) && existsSync(join(PYC_WEAVE_FIXTURE, "hardened", "probe.pyc"));
 const hasJvm =
   existsSync(join(JVM_FIXTURE, "clean", "RtMain.class")) && existsSync(join(JVM_FIXTURE, "hardened", "RtMain.class"));
 
@@ -167,6 +171,40 @@ describe("pyc stripper — fixture (real BLA output)", { skip: !hasPyc && "pyc-p
     assert.ok(v.notes.some((n) => /trailer/.test(n)));
   });
 });
+
+describe(
+  "pyc-weave stripper — fixture (real BLA output with --weave-decoys)",
+  { skip: !hasPycWeave && "pyc-weave-probe fixture not generated" },
+  () => {
+    test("hardened .pyc reverses byte-identically to the clean original", () => {
+      const clean = readFileSync(join(PYC_WEAVE_FIXTURE, "clean", "probe.pyc"));
+      const hard = readFileSync(join(PYC_WEAVE_FIXTURE, "hardened", "probe.pyc"));
+      const r = reverseWeave(hard);
+      assert.equal(r.fullyReversed, true, `weave reversal must be confident (verifyError=${r.stats?.verifyError})`);
+      assert.ok(r.buffer.equals(clean), "reversal must be byte-identical to the clean original");
+      assert.ok(r.stats.decoysRemoved >= 3, "decoys must actually have been removed");
+    });
+    test("stripPyc claims full recovery: no residual, high confidence", () => {
+      const hard = readFileSync(join(PYC_WEAVE_FIXTURE, "hardened", "probe.pyc"));
+      const s = stripPyc(hard);
+      assert.equal(s.residual, undefined, "a confident weave reversal must not report residual");
+      assert.equal(s.confidence, "high");
+      assert.equal(s.stats.weaveReversed, true);
+      assert.equal(s.stats.decoysRemoved >= 3, true);
+      assert.ok(s.removed.some((r) => r.kind === "co_consts-weave-decoys"));
+    });
+    test("stripped output passes the self-contained verifier", () => {
+      const hard = readFileSync(join(PYC_WEAVE_FIXTURE, "hardened", "probe.pyc"));
+      const v = verifyStripped("pyc", stripPyc(hard).text);
+      assert.equal(v.ok, true, JSON.stringify(v.notes));
+    });
+    test("hardened output fails the verifier (weave + trailer present)", () => {
+      const hard = readFileSync(join(PYC_WEAVE_FIXTURE, "hardened", "probe.pyc"));
+      const v = verifyStripped("pyc", hard);
+      assert.equal(v.ok, false);
+    });
+  },
+);
 
 describe("pyc stripper — synthetic contract", () => {
   test("not a .pyc (bad CRLF framing): copied as-is", () => {

@@ -38,6 +38,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { findWeavablePython3 } from "./weavable-python.mjs";
 import { createRequire } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { buildAsar } from "./asar-lib.mjs";
@@ -280,6 +281,33 @@ function buildPyc(dir) {
   );
   execFileSync(
     "python3",
+    ["-c", `import py_compile; py_compile.compile(${JSON.stringify(src)}, cfile=${JSON.stringify(join(dir, "probe.pyc"))}, doraise=True)`],
+    { stdio: "pipe" },
+  );
+  rmSync(src);
+}
+function buildPycWeave(dir) {
+  // Author a .py whose constants are SHARED across functions (so BLA's weave
+  // reconstructs owner/holder tuples), compile it with a WEAVABLE CPython
+  // (3.11/3.12 — the only magics BLA weaves), then drop the source. The tree
+  // holds only the bytecode artifact BLA protects.
+  const py = findWeavablePython3();
+  if (!py) throw new Error("no weavable CPython (3.11/3.12)");
+  const src = join(dir, "probe.py");
+  writeFileSync(
+    src,
+    `"""${RT} — python bytecode weave probe."""\n` +
+    `def label():\n    return "unbla-weave-probe"\n` +
+    `def ratio():\n    return 2.5\n` +
+    `def coords():\n    return (7, 11)\n` +
+    `def compute(x):\n    t = 0\n    for i in range(x):\n        t += i * 2\n    return t\n` +
+    `def same_label():\n    return "unbla-weave-probe"\n` +
+    `def same_ratio():\n    return 2.5\n` +
+    `def same_coords():\n    return (7, 11)\n` +
+    `if __name__ == "__main__":\n    print(label(), same_label(), ratio(), same_ratio(), coords(), same_coords(), compute(5))\n`,
+  );
+  execFileSync(
+    py,
     ["-c", `import py_compile; py_compile.compile(${JSON.stringify(src)}, cfile=${JSON.stringify(join(dir, "probe.pyc"))}, doraise=True)`],
     { stdio: "pipe" },
   );
@@ -889,6 +917,19 @@ const FAMILIES = [
     id: "pyc-probe", format: "pyc", build: buildPyc, mode: "bytes", tool: "python3",
     check: null,
     runner: (tree) => runTool("python3", [join(tree, "probe.pyc")], { cwd: tree }),
+  },
+  {
+    // BLA's opt-in --weave-decoys splices decoy CODE objects into co_consts and
+    // reconstructs the shared tuples (owner + backward-REF holders, elements
+    // promoted). The pyc-weave stripper reverses this byte-exactly, so recovery
+    // is bytes-identical. A .pyc is version-specific: the guardrail runs it with
+    // a WEAVABLE CPython (3.11/3.12). Skipped when none is present.
+    id: "pyc-weave-probe", format: "pyc", build: buildPycWeave, mode: "bytes",
+    toolCheck: () => findWeavablePython3() !== null,
+    toolName: "weavable CPython 3.11/3.12",
+    hardenArgs: ["--weave-decoys"],
+    check: null,
+    runner: (tree) => runTool(findWeavablePython3(), [join(tree, "probe.pyc")], { cwd: tree }),
   },
   {
     // BLA's JVM shield appends decoy constant-pool entries + a trailing

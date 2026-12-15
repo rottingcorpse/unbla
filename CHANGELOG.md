@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-15
+### Added
+- **PYC stripper — byte-exact reversal of the `--weave-decoys` co_consts
+  weave.** BLA's opt-in weave splices decoy `return None` CODE objects into
+  every code object's `co_consts` and reconstructs shared tuples (one
+  inline-registered owner + backward `TYPE_REF` holders, with every
+  non-singleton element promoted). The new `src/strippers/pyc-weave.js`
+  reverses this structurally: it parses the marshal tree, identifies
+  owner/holder tuple groups by REF direction plus positional-mirror
+  verification, re-derives each owner's original registration set from
+  CPython's intrinsic-registration rule (grounded empirically: ints −5..256,
+  interned strings, len≤1 bytes — everything else unregistered), removes the
+  decoys, renumbers the reference table in CPython order, and re-serializes.
+  The result is validated against the format's own invariants (re-parse to
+  EOF, zero decoy traits by the same byte detector the stripper reports with,
+  real-code count preserved) before `fullyReversed` is claimed; anything not
+  invertible with confidence (e.g. BLA's equal-tuple Q case) stays an honest
+  residual. Verified byte-identical across a 15-artifact corpus (4 fixture
+  shapes + 11 stress shapes incl. multi-group, deep nesting, nested code,
+  diverse data, edge cases) over multiple seeds.
+- **New fixture family `pyc-weave-probe`** — a real CPython 3.11/3.12 .pyc
+  compiled from an authored source with shared constants, hardened with
+  `--weave-decoys`. New `harness/weavable-python.mjs` locates a weavable
+  interpreter by magic number (never by version string); the harness runner
+  and roundtrip functional guardrail execute the probe with it
+  (clean == hardened == stripped). Skipped gracefully where no weavable
+  CPython is present — the structural reversal stays covered by unit tests
+  and the self-contained verifier.
+### Changed
+- hardrails rail [3] now recognizes submodule wiring: a stripper module
+  referenced by another dispatcher-wired module counts as dispatched (the
+  weave module is wired under `pyc.js` to avoid a circular import); modules
+  referenced only by other orphans still fail.
+### Evidence
+- 300 unit tests (+4 fixture-driven weave tests; the per-family detect/strip
+  tests pick the new family up automatically), 168/168 harness, 28/28
+  roundtrip, 52 hardrails (deep), track-bla clean.
+
 ## [0.12.1] - 2026-12-15
 ### Fixed
 - **PYC weave detector no longer false-positives on genuine `return None`
@@ -1013,7 +1051,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.13.0
 [0.12.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.1
 [0.12.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.0
 [0.11.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.2
