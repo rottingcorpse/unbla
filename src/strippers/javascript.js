@@ -27,6 +27,7 @@
  */
 
 import * as acorn from "acorn";
+import { neutralizeIntegrityGates } from "./seal.js";
 
 import {
   isBlaDecoyBlockComment,
@@ -35,6 +36,8 @@ import {
 } from "../comment-pools.js";
 export { isBlaDecoyBlockComment, hasBlaDecoyComment };
 import { createRequire } from "node:module";
+import { dirname, isAbsolute } from "node:path";
+import { existsSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { isHoneySourceMap } from "./sourcemap.js";
 
@@ -911,21 +914,55 @@ function decodeStringEncryption(source, ast) {
 // and reachability DCE collapses it.
 //
 // This phase EXECUTES the target's own code. node:vm is NOT a security
-// boundary — the phase is opt-in (`--resolve`) and every failure leaves the
-// statement untouched and is reported as residual.
+// boundary — the phase is opt-in (`--resolve`), the sandbox carries the
+// target file's real runtime environment (path, node:-builtin-only require,
+// Buffer/process — needed because BLA's woven seed chain can transitively
+// reference its own self-seal measure helpers), BLA integrity-gate
+// comparisons are neutralised IN THE EVAL COPY ONLY, and every failure
+// leaves the statement untouched and is reported as residual.
 const SANDBOX_TIMEOUT_MS = 5_000;
 
-function sandboxContext() {
+/**
+ * Sandbox globals. BLA's woven seed chain can transitively reference its own
+ * self-seal measure helpers (`measureIntegrity*`), which read the host file
+ * and siblings through `require("node:fs")` and compare against build-time
+ * digests. Evaluating that machinery needs the file's real runtime
+ * environment, so the context carries the target file's path and a
+ * node:-builtin-only `require` (resolved from the file's own location).
+ * Anything the machinery still cannot satisfy throws — and every failure
+ * leaves the statement untouched (fail-safe residual).
+ */
+function sandboxContext(filename) {
   const quiet = { log() {}, warn() {}, error() {}, info() {}, debug() {} };
-  return {
+  const ctx = {
     Math, JSON, String, Number, Array, Object, Boolean, Date, RegExp, Error,
     Map, Set, WeakMap, WeakSet, Promise, Symbol, BigInt,
     parseInt, parseFloat, isNaN, isFinite,
     encodeURIComponent, decodeURIComponent, encodeURI, decodeURI,
     Uint8Array, Uint8ClampedArray, Uint16Array, Uint32Array,
     Int8Array, Int16Array, Int32Array, Float32Array, Float64Array, ArrayBuffer,
+    Buffer, process,
     console: quiet,
   };
+  // Only real files on disk get the module environment: archive entries and
+  // other virtual paths (ASAR members, inline HTML scripts) have no on-disk
+  // identity, and their integrity machinery cannot read itself — those fail
+  // safe into the residual instead.
+  if (typeof filename === "string" && isAbsolute(filename) && existsSync(filename)) {
+    ctx.__filename = filename;
+    ctx.__dirname = dirname(filename);
+    const req = createRequire(filename);
+    ctx.require = (id) => {
+      // node: builtins plus the target file's own module graph (relative /
+      // absolute specifiers resolved from its location). Bare package
+      // specifiers are blocked — out of scope, fail-safe.
+      if (typeof id !== "string" || !(id.startsWith("node:") || id.startsWith(".") || id.startsWith("/"))) {
+        throw new Error(`sandbox require blocked: ${String(id)}`);
+      }
+      return req(id);
+    };
+  }
+  return ctx;
 }
 
 /**
@@ -954,7 +991,7 @@ function findDecoderIIFE(node, source) {
  * @param {object} ast acorn Program AST
  * @returns {{ text: string, stats: { resolved: number, failed: number } }}
  */
-function resolveCoupledDecode(source, ast) {
+function resolveCoupledDecode(source, ast, filename) {
   const stats = { resolved: 0, failed: 0, failReasons: [] };
   const noteFail = (msg) => { stats.failed++; if (stats.failReasons.length < 8) stats.failReasons.push(msg); };
   const body = ast.body;
@@ -1024,7 +1061,13 @@ function resolveCoupledDecode(source, ast) {
     const expr = source.slice(c.iife.start, c.iife.end);
     let value;
     try {
-      value = runInNewContext(`${parts.join("\n;\n")}\n;(${expr})`, sandboxContext(), {
+      // The closure may pull in BLA self-seal/sidecar machinery that throws
+      // "integrity check failed" when executed against modified bytes (the
+      // sandbox never matches build-time digests). Neutralize the gate
+      // comparisons in the EVAL COPY only — the decoded literal is unaffected,
+      // and the emitted output text is untouched by this phase.
+      const evalSource = neutralizeIntegrityGates(`${parts.join("\n;\n")}\n;(${expr})`).text;
+      value = runInNewContext(evalSource, sandboxContext(filename), {
         timeout: SANDBOX_TIMEOUT_MS,
         displayErrors: false,
       });
@@ -1603,7 +1646,7 @@ export function stripJavaScript(source, opts = {}) {
   let resolveStats = { resolved: 0, failed: 0 };
   if (opts.resolve) {
     const preR = workSource;
-    const rr = resolveCoupledDecode(preR, workParsed.ast);
+    const rr = resolveCoupledDecode(preR, workParsed.ast, opts.filename);
     resolveStats = rr.stats;
     if (rr.text !== preR) {
       const rReparsed = parseSource(rr.text);

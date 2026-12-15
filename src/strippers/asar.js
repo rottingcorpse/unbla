@@ -5,12 +5,20 @@
  *   - adds decoy files/directories (seed-derived names) full of fake
  *     "hardware enclave" content,
  *   - amplifies the header (asar-header-amplifier),
- *   - weaves decoys into real JS files.
+ *   - weaves decoys into real JS files,
+ *   - with --sidecar-entangle: moves shards under enclave/shards/batch-*
+ *     directories, plants a decoy TEE bridge (enclave/hardware-tee-bridge.js), writes a
+ *     .bla/sidecar.v1.json entangle note, and weaves a fail-closed integrity
+ *     IIFE into the entry JS.
  *
  * This stripper unpacks the Chromium-Pickle-framed archive, drops entries whose
- * content carries BLA markers, runs the JS stripper on the remaining JS/HTML/JSON
- * entries, recomputes per-file integrity (SHA256 whole + 4 MiB blocks, matching
- * BLA's own scheme), and repacks with fresh sequential offsets.
+ * content carries BLA markers (plus the path-identified amplifier shards,
+ * decoy bridge and sidecar note), runs the JS stripper on the remaining
+ * JS/HTML/JSON entries, applies Tier-3 integrity-gate neutralisation to the
+ * embedded JS (so the stripped app runs instead of failing closed — labelled
+ * in the residual, never silent), recomputes per-file integrity (SHA256 whole
+ * + 4 MiB blocks, matching BLA's own scheme), and repacks with fresh
+ * sequential offsets.
  *
  * `unpacked: true` entries live outside the archive (in <app>.unpacked/) and
  * cannot be rewritten here — they are preserved and reported as residual.
@@ -19,6 +27,7 @@
 import { createHash } from "node:crypto";
 import * as acorn from "acorn";
 import { stripJavaScript } from "./javascript.js";
+import { neutralizeIntegrityGates } from "./seal.js";
 
 const ASAR_BLOCK_SIZE = 4 * 1024 * 1024;
 
@@ -190,6 +199,14 @@ export function stripAsar(buf, opts = {}) {
           bump("asar-decoy-bridge");
           continue; // BLA-injected decoy bridge: path + export-surface fingerprint
         }
+        // BLA sidecar-entanglement note (schema bla-sidecar-entangle/v1):
+        // pure BLA build metadata describing the binding, never customer
+        // code — drop it with the rest of the injected layers.
+        if (relPath === ".bla/sidecar.v1.json" && content.toString("utf8", 0, 4096).includes("bla-sidecar-entangle")) {
+          decoyCount++;
+          bump("asar-sidecar-note");
+          continue;
+        }
         const isJsLike = /\.(js|mjs|cjs|jsx|ts|tsx|html|htm|json|map)$/i.test(name);
         let finalContent = content;
         let drop = false;
@@ -200,8 +217,20 @@ export function stripAsar(buf, opts = {}) {
           try {
             const source = content.toString("utf8");
             const res = stripJavaScript(source, { filename: name, resolve: !!opts.resolve });
-            if (res.text !== source) {
-              finalContent = Buffer.from(res.text, "utf8");
+            let text = res.text;
+            // Tier 3 parity (same treatment as top-level JS files): the
+            // embedded entry's self-seal/sidecar gates bind build-time
+            // digests that any stripping invalidates — flip the comparisons
+            // so the stripped app runs instead of failing closed. This is
+            // enforcement disabling, labelled in the residual, never silent.
+            const seal = neutralizeIntegrityGates(text);
+            if (seal.patches > 0) {
+              text = seal.text;
+              bump("integrity-gate-neutralized", seal.patches);
+              embeddedJsResiduals.push(`${relPath}: ${seal.residual}`);
+            }
+            if (text !== source) {
+              finalContent = Buffer.from(text, "utf8");
               strippedCount++;
               bump("woven-js-decoys-stripped");
             }

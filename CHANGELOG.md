@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-15
+
+### Fixed
+
+- **Sidecar-entangled Electron ASARs no longer fail closed after stripping.**
+  BLA's `--sidecar-entangle` layout (discussion #170: shards under
+  `enclave/shards/batch-*`, decoy TEE bridge, `.bla/sidecar.v1.json` note,
+  fail-closed integrity IIFE woven into the entry JS) left the stripped
+  archive throwing `integrity binding mismatch` at runtime: the decoy bridge
+  was (correctly) dropped, but the IIFE that hashes it survived and the
+  sidecar note was kept. Now: the note is dropped (`asar-sidecar-note`), and
+  embedded JS gets the same Tier-3 gate neutralisation as top-level files
+  (`integrity-gate-neutralized`, labelled in the residual). The stripped app
+  runs and prints its original output.
+- **`--resolve` coupled-decode sandbox no longer trips BLA's own integrity
+  gates.** The woven seed chain can transitively reference BLA's self-seal
+  measure helpers, which threw `integrity check failed` inside the sandbox.
+  The sandbox now carries the target file's real runtime environment (path,
+  `node:`-builtin-only `require` + the file's own module graph, `Buffer`,
+  `process`), and gate comparisons are neutralised **in the eval copy only**.
+  Stage-2 hardened JS (`--self-seal --sidecar-entangle --weave-decoys`) now
+  resolves its coupled string decodes (`coupled-decode-resolved`) instead of
+  leaving them as unresolved-woven-chain residuals. Behaviour verified
+  identical for correct and wrong keys.
+- **BLA build metadata dropped as sidecars**: `integrity-coverage.json`
+  (self-seal coverage matrix, `bla-integrity-coverage/v1`) and top-level
+  `.bla/sidecar.v1.json` are now removed like `bla-harden-summary.json`.
+
+### Added
+
+- Round-trip gate families `js-stage2` (BLA crackme Stage-2 recipe:
+  `--self-seal --sidecar-entangle --weave-decoys`) and `asar-entangled`
+  (`--sidecar-entangle` shard layout): 25 families total. Both pin the
+  discussion-#170 layouts with our own authored originals.
+- Unit tests for the entangled-ASAR strip (note/bridge dropped, gate
+  neutralised, stripped app runs; customer-owned bridges with extra exports
+  are NOT dropped): 267 tests total.
+
+### Evidence
+
+- Discussion #170 audit (BLA 3.10.10, our own hardened originals):
+  Python seed-derived templates (#326) and EVM STOP-padding (#335) already
+  byte-identical; ELF `.enclave` mapped sections byte-identical; ASAR shard
+  amplification (48,000 decoy entries) removed 24.3 MB -> 150 KB; Stage-2 JS
+  behaviour identical; entangled ASAR now runs post-strip.
+- Gates: 267 unit tests, 150/150 harness checks, 25/25 roundtrip families,
+  48 structural hardrails, track-bla clean (3.10.10, drift 0/0).
+
 ## [0.11.0] - 2026-12-15
 
 ### Added
@@ -884,7 +932,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.1
 [0.11.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.0
 [0.10.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.2
 [0.10.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.10.1

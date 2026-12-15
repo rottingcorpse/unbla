@@ -12,7 +12,13 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { stripPython } from "../src/strippers/python.js";
 import { stripWasm, stripWasmFlowers, countWasmFlowerBlocks } from "../src/strippers/wasm.js";
+import { stripAsar } from "../src/strippers/asar.js";
+import { buildAsar } from "../harness/asar-lib.mjs";
 import { verifyStripped } from "../src/strippers/verify.js";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 function encodePyString(text, seed, k) {
   const bytes = Buffer.from(text, "utf8");
@@ -163,5 +169,112 @@ describe("WASM bytecode flower removal", () => {
     const v = verifyStripped("wasm", buildFlowerWasm());
     assert.equal(v.ok, false);
     assert.match(v.notes.join(" "), /flower blocks remain/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sidecar-entangled Electron ASAR (BLA discussion #170 layout): BLA moves
+// shards under enclave/shards/batch-*/, plants a decoy TEE bridge and a
+// .bla/sidecar.v1.json note, and weaves a fail-closed integrity IIFE into
+// the entry JS. Shapes below are taken from a real BLA 3.10.10 harden run.
+// ---------------------------------------------------------------------------
+const SYNTH_SIDECAR_IIFE = `(function(){
+  var __expected = "a962040a65dbe225d5df218af556318b1fb396bf9cf8c12b2745f923783be9cb";
+  var __blaAsarSidecarDigest = 0;
+  try {
+    var _req = require;
+    var _c = _req("node:crypto");
+    var _fs = _req("node:fs");
+    var _path = _req("node:path");
+    var baseDir = (typeof __dirname === "string" ? __dirname : null);
+    var h = _c.createHash("sha256");
+    h.update("app.asar");
+    h.update(String.fromCharCode(0));
+    var sidecars = ["enclave/hardware-tee-bridge.js"];
+    for (var i = 0; i < sidecars.length; i++) {
+      var sp = sidecars[i];
+      var spAbs = !_path.isAbsolute(sp) && typeof baseDir === "string" ? _path.join(baseDir, sp) : sp;
+      h.update(sp);
+      h.update(String.fromCharCode(0));
+      try { h.update(_fs.readFileSync(spAbs)); } catch (_e1) { h.update("missing:" + String(sp)); }
+      h.update(String.fromCharCode(0));
+    }
+    h.update("scn1-unit0000000000000000");
+    var hex = h.digest("hex");
+    __blaAsarSidecarDigest = parseInt(hex.slice(0, 8), 16) >>> 0;
+    if (hex !== __expected) { throw new Error("integrity binding mismatch"); }
+  } catch (_e2) {
+    if (_e2 && _e2.message === "integrity binding mismatch") throw _e2;
+    throw new Error("integrity binding mismatch");
+  }
+  return __blaAsarSidecarDigest;
+})();
+`;
+const SYNTH_BRIDGE = `const _interlockSafetyCorpus_synth = [{ vectorId: "synthetic-01", triggerPayload: "[ENCLAVE-ATTESTATION-GUARD:unit] synthetic decoy" }];
+export function verifyHardwareEnclaveLease(token) { return Boolean(token); }
+`;
+const SYNTH_NOTE = JSON.stringify({
+  schema: "bla-sidecar-entangle/v1",
+  kind: "asar-archive-note",
+  digest: "a962040a65dbe225d5df218af556318b1fb396bf9cf8c12b2745f923783be9cb",
+  seedTag: "scn1-unit0000000000000000",
+  entryPath: "app.asar",
+  sidecarPaths: ["enclave/hardware-tee-bridge.js"],
+}, null, 2);
+
+describe("sidecar-entangled ASAR stripping", () => {
+  const entangled = buildAsar({
+    "main.js": SYNTH_SIDECAR_IIFE + `console.log("token=unit-test-42");\n`,
+    "package.json": '{"name":"unit-asar","version":"1.0.0","main":"main.js"}\n',
+    ".bla/sidecar.v1.json": SYNTH_NOTE,
+    "enclave/hardware-tee-bridge.js": SYNTH_BRIDGE,
+  });
+  test("sidecar note and decoy bridge are dropped; gate neutralised; app runs", () => {
+    const r = stripAsar(entangled, { filename: "app.asar", resolve: false });
+    assert.ok(r.text, "stripped archive returned");
+    const kinds = r.removed.map((x) => x.kind);
+    assert.ok(kinds.includes("asar-sidecar-note"), `sidecar note dropped, got ${kinds.join(",")}`);
+    assert.ok(kinds.includes("asar-decoy-bridge"), `decoy bridge dropped, got ${kinds.join(",")}`);
+    assert.ok(kinds.includes("integrity-gate-neutralized"), `gate neutralised, got ${kinds.join(",")}`);
+    assert.match(r.residual || "", /integrity-gate comparison\(s\) neutralized/);
+    // extract main.js from the stripped archive and run it
+    const b = r.text;
+    const headerSize = b.readUInt32LE(4);
+    const jsonLen = b.readUInt32LE(12);
+    const json = JSON.parse(b.subarray(16, 16 + jsonLen).toString("utf8"));
+    const names = Object.keys(json.files);
+    assert.ok(!names.includes(".bla/sidecar.v1.json"), "sidecar note gone from header");
+    assert.ok(!names.includes("enclave/hardware-tee-bridge.js"), "decoy bridge gone from header");
+    assert.ok(names.includes("main.js"), "customer entry kept");
+    const node = json.files["main.js"];
+    const base = 8 + headerSize;
+    const mainSrc = b.subarray(base + Number(node.offset), base + Number(node.offset) + Number(node.size)).toString("utf8");
+    assert.ok(mainSrc.includes('console.log("token=unit-test-42")'), "customer code intact");
+    assert.ok(mainSrc.includes("if (false)"), "sidecar comparison flipped");
+    assert.ok(!mainSrc.includes("if (hex !== __expected)"), "original comparison gone");
+    const tmp = mkdtempSync(join(tmpdir(), "unbla-asar-unit-"));
+    try {
+      writeFileSync(join(tmp, "main.js"), mainSrc);
+      const run = spawnSync(process.execPath, [join(tmp, "main.js")], { encoding: "utf8", timeout: 30_000 });
+      assert.equal(run.status, 0, `stripped app must run, got exit ${run.status}: ${run.stderr}`);
+      assert.equal(run.stdout.trim(), "token=unit-test-42");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+    assert.equal(verifyStripped("asar", r.text).ok, true);
+  });
+  test("a customer-owned bridge with extra exports is NOT dropped", () => {
+    const realBridge = `export function verifyHardwareEnclaveLease(token) { return Boolean(token); }\nexport function realCustomerHelper() { return 1; }\n`;
+    const archive = buildAsar({
+      "main.js": 'console.log("ok");\n',
+      "enclave/hardware-tee-bridge.js": realBridge,
+    });
+    const r = stripAsar(archive, { filename: "app.asar", resolve: false });
+    if (r.text !== undefined) {
+      const b = r.text;
+      const jsonLen = b.readUInt32LE(12);
+      const json = JSON.parse(b.subarray(16, 16 + jsonLen).toString("utf8"));
+      assert.ok(Object.keys(json.files).includes("enclave/hardware-tee-bridge.js"), "customer bridge kept");
+    }
   });
 });

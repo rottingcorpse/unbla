@@ -39,6 +39,11 @@ const SIDECAR_PATH_RE = [
   // anchored form missed every real manifest, which then survived into the RE tree.)
   /\.bla-manifest\.json$/,
   /\.bla-sidecar|bla-sidecar-v1/,
+  // BLA sidecar-entanglement note written inside/next to Electron archives
+  // (schema bla-sidecar-entangle/v1) and the self-seal coverage matrix
+  // (schema bla-integrity-coverage/v1) — pure BLA build metadata.
+  /(^|\/)\.bla\/sidecar\.v1\.json$/,
+  /integrity-coverage\.json$/,
   // Bun standalone decoy-graph sidecar (BLA leaves the real binary byte-exact
   // for code-signed / EOF-relative carriers and plants this honeypot beside it).
   /\.bunfs-snapshot$/,

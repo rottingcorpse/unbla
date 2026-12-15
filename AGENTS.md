@@ -43,8 +43,14 @@ All must pass before committing anything:
 npm test                    # unit tests
 npm run harness             # per-family detect → strip → functional equivalence
 npm run hardrails           # structural completeness gate (release ritual included)
-npm run hardrails --deep    # hardrails + test + harness + track-bla — run before releasing
+node harness/hardrails.mjs --deep   # hardrails + test + harness + track-bla + roundtrip
 ```
+
+**Never skip `--deep` after any change to unbla** — not just before releasing.
+Invoke it as `node harness/hardrails.mjs --deep` (npm swallows the `--deep`
+flag); it re-runs the full stack itself, so a single deep run is the complete
+gate. Deep runs take several minutes; do not parallelise them with other heavy
+gates.
 
 ## BLA update cycle
 

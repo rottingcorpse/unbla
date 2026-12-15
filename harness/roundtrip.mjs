@@ -640,6 +640,16 @@ const FAMILIES = [
       compareCommand(process.execPath, (d) => [join(d, "dist", "run.js")], originalDir, strippedDir),
   },
   {
+    // Stage-2 recipe from BLA's own crackme playbook (discussion #170):
+    // self-seal + sidecar entanglement + structural weave decoys. The
+    // stripped app must still RUN (integrity gates neutralised, labelled)
+    // and the coupled string decodes must resolve in the sandbox.
+    id: "js-stage2", format: "javascript", build: buildJsApp, mode: "woven",
+    hardenArgs: ["--self-seal", "--sidecar-entangle", "--weave-decoys"],
+    check: ({ originalDir, strippedDir }) =>
+      compareCommand(process.execPath, (d) => [join(d, "dist", "run.js")], originalDir, strippedDir),
+  },
+  {
     id: "js-literals", format: "javascript", build: buildJsLiterals, mode: "woven",
     check: ({ originalDir, strippedDir }) =>
       compareCommand(process.execPath, (d) => [join(d, "vault.js")], originalDir, strippedDir),
@@ -742,6 +752,47 @@ const FAMILIES = [
         return { ok: true, detail: `asar entries byte-identical (${keys.length})` };
       } catch (e) {
         return { ok: false, detail: `asar parse failed: ${e.message}` };
+      }
+    },
+  },
+  {
+    // Sidecar-entangled Electron archive (discussion #170 layout): BLA moves
+    // shards under enclave/shards/batch-*/, plants a decoy TEE bridge and a
+    // .bla/sidecar.v1.json note, and weaves a fail-closed integrity IIFE into
+    // the entry JS. After stripping: BLA artifacts gone, customer entries
+    // intact, embedded app still runs.
+    id: "asar-entangled", format: "asar", build: buildAsarArchive, mode: "semantic",
+    hardenArgs: ["--sidecar-entangle"],
+    check: ({ originalDir, strippedDir }) => {
+      try {
+        const a = extractAsarFiles(join(originalDir, "app.asar"));
+        const b = extractAsarFiles(join(strippedDir, "app.asar"));
+        const artifacts = Object.keys(b).filter(
+          (n) => n.startsWith("enclave/shards/") || n === ".bla/sidecar.v1.json" || n === "enclave/hardware-tee-bridge.js",
+        );
+        if (artifacts.length > 0) return { ok: false, detail: `${artifacts.length} BLA artifact entries remain` };
+        for (const k of Object.keys(a)) {
+          if (!(k in b)) return { ok: false, detail: `customer entry ${k} missing after strip` };
+        }
+        for (const k of ["package.json", "data.json"]) {
+          if (a[k] && !a[k].equals(b[k])) return { ok: false, detail: `asar entry ${k} differs` };
+        }
+        // embedded main.js must still run and print the same thing
+        const tmp = mkdtempSync(join(workRoot, "asar-beh-"));
+        const runMain = (files, tag) => {
+          const d = join(tmp, tag);
+          mkdirSync(d, { recursive: true });
+          writeFileSync(join(d, "main.js"), files["main.js"]);
+          return runTool(process.execPath, [join(d, "main.js")], { cwd: d });
+        };
+        const ra = runMain(a, "orig");
+        const rb = runMain(b, "stripped");
+        if (ra.status !== rb.status || ra.stdout !== rb.stdout) {
+          return { ok: false, detail: `embedded app behaviour differs: ${JSON.stringify(ra.stdout)} vs ${JSON.stringify(rb.stdout)}` };
+        }
+        return { ok: true, detail: `asar entangled: artifacts removed, ${Object.keys(a).length} customer entries intact, embedded app behaviour identical` };
+      } catch (e) {
+        return { ok: false, detail: `asar check failed: ${e.message}` };
       }
     },
   },
