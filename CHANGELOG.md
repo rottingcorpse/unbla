@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-15
+### Fixed
+- **PYC weave detector no longer false-positives on genuine `return None`
+  functions.** BLA's weave decoys are hand-built code objects whose `co_code`
+  (`RESUME 0; LOAD_CONST 0; RETURN_VALUE`) is byte-identical to what the
+  CPython compiler emits for a plain `def f(): return None` — so the previous
+  body-only byte scan misreported any clean module with 3+ trivial functions
+  as "structural co_consts weave: N decoys" (an honesty violation: claiming a
+  protection layer that isn't there). The reliable discriminator is the CODE
+  header's `flags` field, which sits immediately before `co_code` in every
+  marshal layout: BLA builds decoys with `flags=0x40` (CO_NOFREE only), while
+  the compiler ALWAYS sets CO_OPTIMIZED|CO_NEWLOCALS (`0x3`) on generated code.
+  The detector now requires CO_NOFREE set with the compiler bits clear.
+  Verified: genuine-4-function module now reports 0 decoys / high confidence;
+  real woven corpus still detects 30/27/24/26; trailer-only recovery unchanged.
+### Evidence
+- 293 unit tests (+1 regression: genuine `return None` must not be misreported;
+  detector test now pins the flags discriminator incl. 0x43 negative), 162/162
+  harness, 27/27 roundtrip, 52 hardrails (deep), track-bla clean.
+
 ## [0.12.0] - 2026-12-15
 ### Added
 - **PYC stripper — byte-exact marshal-trailer recovery.** BLA's python shield
@@ -993,7 +1013,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.1
 [0.12.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.12.0
 [0.11.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.2
 [0.11.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.11.1

@@ -145,19 +145,43 @@ function skipCode(buf, off, layout) {
 }
 
 /**
- * Count decoy `return None` code-object bodies (BYTES record framing). Mirrors
- * BLA's weave decoy signature; used to detect the opt-in co_consts weave.
+ * Count BLA weave-decoy code objects. Mirrors BLA's weave signature and is
+ * used to detect the opt-in co_consts weave.
+ *
+ * A decoy is a hand-built `return None` code object: co_code framed as a
+ * BYTES record of `97 00 64 00 53 00` (RESUME 0; LOAD_CONST 0; RETURN_VALUE).
+ * That body alone is ambiguous — the CPython compiler emits the identical
+ * co_code for a genuine `def f(): return None`. The reliable discriminator is
+ * the CODE header's `flags` field, which sits immediately before co_code in
+ * every marshal layout (it is the last header int32):
+ *
+ *   - BLA builds decoys with `flags = 0x40` (CO_NOFREE only) — see
+ *     buildDecoyCode in python-pyc-weave.ts.
+ *   - The CPython compiler ALWAYS sets CO_OPTIMIZED|CO_NEWLOCALS (0x3) on code
+ *     it generates, so a genuine function is 0x3 (or 0x43, 0x23, …) — never
+ *     0x40 with the compiler bits clear.
+ *
+ * So a match only counts when the preceding flags word has CO_NOFREE set and
+ * CO_OPTIMIZED|CO_NEWLOCALS clear (hand-built, not compiler-generated). This
+ * keeps genuinely-clean modules that contain trivial `return None` functions
+ * from being misreported as woven.
  */
 export function countDecoyCodeObjects(buf) {
   let n = 0;
   const d = DECOY_RETURN_NONE;
-  for (let i = 0; i + 11 <= buf.length; i++) {
+  for (let i = 4; i + 11 <= buf.length; i++) {
     const t = buf[i];
     if ((t === T.BYTES || t === (T.BYTES | FLAG_REF)) &&
         buf[i + 1] === d.length && buf[i + 2] === 0 && buf[i + 3] === 0 && buf[i + 4] === 0 &&
         buf.subarray(i + 5, i + 11).equals(d)) {
-      n++;
-      i += 10;
+      // flags field = the i32 immediately before the co_code BYTES record.
+      const flags = buf.readUInt32LE(i - 4);
+      const CO_NOFREE = 0x40;
+      const CO_COMPILER_BITS = 0x03; // CO_OPTIMIZED | CO_NEWLOCALS
+      if ((flags & CO_NOFREE) !== 0 && (flags & CO_COMPILER_BITS) === 0) {
+        n++;
+        i += 10;
+      }
     }
   }
   return n;

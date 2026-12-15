@@ -54,11 +54,34 @@ function decoyBytesRecord() {
   Buffer.from([0x97, 0x00, 0x64, 0x00, 0x53, 0x00]).copy(out, 5);
   return out;
 }
-function buildSyntheticPyc({ decoys = 0 } = {}) {
-  const members = [shortAscii("probe")];
-  for (let i = 0; i < decoys; i++) members.push(decoyBytesRecord());
-  // SMALL_TUPLE: [0x29][u8 count][members...]
-  const root = Buffer.concat([Buffer.from([0x29, members.length]), ...members]);
+/**
+ * A decoy code-object fragment as it appears in the marshal stream: the CODE
+ * header's trailing `flags` int32 immediately before the co_code BYTES record.
+ * BLA hand-builds decoys with flags=0x40 (CO_NOFREE, compiler bits clear); the
+ * detector keys on exactly that. `flags` can be overridden to model a genuine
+ * compiler-generated `return None` (0x3), which must NOT count.
+ */
+function decoyCodeFragment(flags = 0x40) {
+  const f = Buffer.alloc(4);
+  f.writeUInt32LE(flags, 0);
+  return Buffer.concat([f, decoyBytesRecord()]);
+}
+function buildSyntheticPyc({ decoys = 0, flags = 0x40 } = {}) {
+  // The decoy fragments are carried inside one opaque BYTES record so the
+  // marshal stream stays structurally valid (skipObject walks straight past
+  // it) while the byte detector still sees the decoy bodies. In a real woven
+  // file the decoys are CODE objects spliced into co_consts; the carrier here
+  // is just a walker-safe stand-in that exercises the same detection +
+  // truncation contract.
+  const parts = [];
+  for (let i = 0; i < decoys; i++) parts.push(decoyCodeFragment(flags));
+  const blob = Buffer.concat(parts);
+  const blobRecord = Buffer.alloc(5 + blob.length);
+  blobRecord[0] = 0x73; // TYPE_BYTES
+  blobRecord.writeUInt32LE(blob.length, 1);
+  blob.copy(blobRecord, 5);
+  // SMALL_TUPLE: [0x29][u8 count=2][shortAscii, blobRecord]
+  const root = Buffer.concat([Buffer.from([0x29, 2]), shortAscii("probe"), blobRecord]);
   const trailer = shortAscii("[Decompilation Advisory] synthetic trailer chaff");
   return Buffer.concat([pycHeader(), root, trailer]);
 }
@@ -188,6 +211,18 @@ describe("pyc stripper — synthetic contract", () => {
     assert.equal(r.residual, undefined);
     assert.equal(r.stats.weaveDecoys, 2);
   });
+  test("genuine return-None functions are NOT misreported as a weave", () => {
+    // Regression: a clean module with several trivial `def f(): return None`
+    // functions compiles to the SAME co_code as BLA's decoys. The detector must
+    // key on the hand-built flags field (0x40), not the ambiguous body, or it
+    // would claim a residual that isn't there.
+    const buf = buildSyntheticPyc({ decoys: 5, flags: 0x03 });
+    const r = stripPyc(buf);
+    assert.equal(r.stats.weaveDecoys, 0);
+    assert.equal(r.residual, undefined);
+    assert.equal(r.confidence, "high");
+    assert.equal(verifyStripped("pyc", r.text).ok, true);
+  });
   test("layoutForMagic maps CPython magics to marshal layouts", () => {
     // Ranges mirror BLA's authoritative MAGIC_LAYOUT table (python-pyc-weave.ts,
     // sourced from CPython's pycore_magic_number.h) — unbla must invert BLA's
@@ -201,9 +236,16 @@ describe("pyc stripper — synthetic contract", () => {
     assert.equal(layoutForMagic(3627), "py311"); // CPython 3.14
     assert.equal(layoutForMagic(9999), null);
   });
-  test("countDecoyCodeObjects finds BYTES-framed return-None bodies only", () => {
+  test("countDecoyCodeObjects keys on the hand-built flags field, not just co_code", () => {
     assert.equal(countDecoyCodeObjects(Buffer.from([1, 2, 3])), 0);
-    assert.equal(countDecoyCodeObjects(decoyBytesRecord()), 1);
+    // BLA decoy: flags=0x40 (CO_NOFREE, compiler bits clear) before co_code.
+    assert.equal(countDecoyCodeObjects(decoyCodeFragment(0x40)), 1);
+    // Genuine compiler-generated `return None`: flags carry CO_OPTIMIZED|
+    // CO_NEWLOCALS (0x3), so it must NOT count even with the same co_code.
+    assert.equal(countDecoyCodeObjects(decoyCodeFragment(0x03)), 0);
+    assert.equal(countDecoyCodeObjects(decoyCodeFragment(0x43)), 0); // 0x3 | CO_NOFREE
+    // A bare BYTES record with no flags field preceding it is not a decoy.
+    assert.equal(countDecoyCodeObjects(decoyBytesRecord()), 0);
   });
   test("pycRootObjectEnd: null on garbage, EOF on clean root", () => {
     assert.equal(pycRootObjectEnd(Buffer.from("garbage!!")), null);
