@@ -1,10 +1,10 @@
 {
-  "latestKnown": "3.10.11",
-  "validatedFor": "3.10.11",
+  "latestKnown": "3.10.12",
+  "validatedFor": "3.10.12",
   "behind": false,
   "registryChecked": true,
   "registryNote": null,
-  "lastCheckedAt": "2026-12-15T16:22:27.463Z",
+  "lastCheckedAt": "2026-12-16T11:54:02.996Z",
   "markerDrift": {
     "new": 0,
     "gone": 0

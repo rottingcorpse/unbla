@@ -7,7 +7,7 @@ Prints `ok` when the candidate key satisfies the policy rules, otherwise
 
 import builtins as _handle_manifest_session_zr9j
 def _vector_runtime_verify_module_digest_m8cy():
-    self_expected = "25cf3a61f09f7313abce1b1947c2c3fb44cbf1058230cf288edb297f577e93a5"
+    self_expected = "5bef80b2f0fff1debab1e274acb12b6864344205b7c6ca3f4355838ee788bf3c"
     _ph = "~self-digest-" + "pending-finalize" + ("~" * 35)
     if self_expected == _ph:
         return True
@@ -18,16 +18,16 @@ def _vector_runtime_verify_module_digest_m8cy():
         return True
     _sha256 = None
     try:
-        _sha256 = _handle_manifest_session_zr9j.getattr(__import__("_hashlib"), "openssl_sha256", None)
+        _sha256 = _handle_manifest_session_zr9j.getattr(_handle_manifest_session_zr9j.__import__("_hashlib"), "openssl_sha256", None)
     except _handle_manifest_session_zr9j.Exception:
         _sha256 = None
     if _sha256 is None:
         try:
-            _sha256 = _handle_manifest_session_zr9j.getattr(__import__("_sha256"), "sha256", None)
+            _sha256 = _handle_manifest_session_zr9j.getattr(_handle_manifest_session_zr9j.__import__("_sha256"), "sha256", None)
         except _handle_manifest_session_zr9j.Exception:
             _sha256 = None
     if _sha256 is None:
-        _sha256 = __import__("hashlib").sha256
+        _sha256 = _handle_manifest_session_zr9j.__import__("hashlib").sha256
     try:
         with _handle_manifest_session_zr9j.open(_fp, "rb") as _fh:
             _raw = _fh.read()

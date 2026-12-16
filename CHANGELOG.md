@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.15.0] - 2026-12-15
+## [0.15.1] - 2026-12-16
+### Changed
+- **Re-validated for BLA 3.10.12** (17 commits over 3.10.11: PRs #704,
+  #713, #728, #734, #735, #749, #751 + release chore). Upstream changes
+  touching the protection surface: python self-seal imports now qualify
+  through a builtins alias, challenge-panel derive symbols rewrite by
+  identifier offset, pyc protector reports the actual decoy code-object
+  count, honey source-map inline base64 decode capped; the rest is
+  verifier/lint-side. No stripper or signature changes were needed —
+  `sync-signatures` reports NEW(0)/GONE(0), `track-bla` marker drift 0/0.
+  Fixtures regenerated from our own inputs against the 3.10.12 CLI
+  (seed-derived tokens and embedded timestamps churned); roundtrip
+  29/29 on our originals, harness 174/174, unit tests 323/323, deep gate
+  52/52 rails.
+
+[0.15.0] - 2026-12-15
 ### Added
 - **Binary plist (bplist00) stripper — BLA's apple-plist shield reversed on
   the binary representation too.** BLA's `protectBinaryPlist` appends decoy
@@ -1133,7 +1148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.1
 [0.15.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.0
 [0.14.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.14.0
 [0.13.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.13.0

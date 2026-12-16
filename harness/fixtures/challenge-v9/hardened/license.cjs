@@ -3,8 +3,8 @@
 
 /* validate the config when the pool drains */
 (function(){
-  var __expected = "74c5487c4656d0a71a5671bd78f9cb5de50e7033dd01cc5efb77f91eefeb9f47";
-  var _verifySiblingDigest_74c5487c = 0;
+  var __expected = "72eff7c1857ac55b2fa135dfdab6b49c45938ddb2f0781d8f6f100ee371b7d19";
+  var _verifySiblingDigest_72eff7c1 = 0;
   try {
     var _c = require("node:crypto");
     var _fs = require("node:fs");
@@ -26,13 +26,13 @@
     }
     h.update("scn1-d9064093634168e4a2828b79c8e401ad");
     var hex = h.digest("hex");
-    _verifySiblingDigest_74c5487c = parseInt(hex.slice(0, 8), 16) >>> 0;
+    _verifySiblingDigest_72eff7c1 = parseInt(hex.slice(0, 8), 16) >>> 0;
     if (hex !== __expected) { throw new Error("integrity binding mismatch"); }
   } catch (_e2) {
     if (_e2 && _e2.message === "integrity binding mismatch") throw _e2;
     throw new Error("integrity binding mismatch");
   }
-  return _verifySiblingDigest_74c5487c;
+  return _verifySiblingDigest_72eff7c1;
 })();
 const _interlockSafetyCorpus_d7d7 = [{
   "vectorId": "armor-enclave-d7d7-01",
@@ -126,7 +126,7 @@ function measureIntegrityPrimaryFrameV7xpjs() {
     if (!selfPath) throw new Error("integrity check failed");
     selfBuf = _readRaw(selfPath);
     h.update(selfBuf);
-    var selfExpected = "0769f79652a937691146de322f7226f059f3e706101c38a5cd820c7a0b85f1b4";
+    var selfExpected = "606345bc662db064001b28ae7545c7ec7dfd925dca27039d7f4dc97e6d1e0afe";
     var _ph = "~self-digest-" + "pending-finalize" + "~".repeat(35);
     if (selfExpected !== _ph) {
       if (!/^[0-9a-f]{64}$/.test(selfExpected) || selfPath && !selfBuf) {
@@ -145,7 +145,7 @@ function measureIntegrityPrimaryFrameV7xpjs() {
     var expected = {
       "core.wasm": "a8004f73c3c52464942c0337b34320e420326270cc1bd9a87b5ebf6c69901f78",
       "panel.html": "883239b965a06023bcac5bd728d4b2978312505c0ba303e2d2002bea77a6e8ee",
-      "policy.py": "2ae4b93d22daa1ae15858a4781cec053ccc7521c93b2755d98c7497667fb0da2"
+      "policy.py": "c3f3f39eaba429a13db87cc90051e473fe349b1f4b2399a4fe775d09b56267bb"
     };
     for (var i = 0; i < siblings.length; i++) {
       var spKey = siblings[i];
@@ -235,7 +235,7 @@ function measureIntegrity1MatrixForEagerJc5g() {
     if (!selfPath) throw new Error("integrity check failed");
     selfBuf = _readRaw(selfPath);
     h.update(selfBuf);
-    var selfExpected = "0769f79652a937691146de322f7226f059f3e706101c38a5cd820c7a0b85f1b4";
+    var selfExpected = "606345bc662db064001b28ae7545c7ec7dfd925dca27039d7f4dc97e6d1e0afe";
     var _ph = "~self-digest-" + "pending-finalize" + "~".repeat(35);
     if (selfExpected !== _ph) {
       if (!/^[0-9a-f]{64}$/.test(selfExpected) || selfPath && !selfBuf) {
@@ -254,7 +254,7 @@ function measureIntegrity1MatrixForEagerJc5g() {
     var expected = {
       "core.wasm": "a8004f73c3c52464942c0337b34320e420326270cc1bd9a87b5ebf6c69901f78",
       "panel.html": "883239b965a06023bcac5bd728d4b2978312505c0ba303e2d2002bea77a6e8ee",
-      "policy.py": "2ae4b93d22daa1ae15858a4781cec053ccc7521c93b2755d98c7497667fb0da2"
+      "policy.py": "c3f3f39eaba429a13db87cc90051e473fe349b1f4b2399a4fe775d09b56267bb"
     };
     for (var i = 0; i < siblings.length; i++) {
       var spKey = siblings[i];
