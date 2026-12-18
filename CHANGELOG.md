@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-18
+### Changed
+- **Re-validated for BLA 3.10.14** (6 commits over 3.10.13: PR #762 +
+  direct fixes). Upstream: native audit verdicts now require composed
+  shield evidence (marker-spoof guard), `harden --self-seal --apply`
+  promotes the integrity-coverage matrix with the build output, asar and
+  directory audits propagate member parse status, inspect-release JSON
+  reports are versioned. No stripper or signature changes were needed —
+  `sync-signatures` reports NEW(0)/GONE(0), `track-bla` marker drift
+  0/0, format changes none. Fixtures regenerated from our own inputs
+  against the 3.10.14 CLI (locally-compiled dotnet/PE/Mach-O/pyc
+  artifacts churned); roundtrip 29/29 on our originals, harness
+  174/174, unit tests 323/323, deep gate 52/52 rails.
+
 ## [0.15.2] - 2026-12-17
 ### Changed
 - **Re-validated for BLA 3.10.13** (14 commits over 3.10.12: PRs #753,
@@ -1164,7 +1178,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.3...HEAD
+[0.15.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.3
 [0.15.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.2
 [0.15.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.1
 [0.15.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.0
