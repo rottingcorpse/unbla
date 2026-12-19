@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-19
+### Changed
+- **Re-validated for BLA 3.10.15** (4 commits over 3.10.14: PR #768, #769 +
+  release chore). Upstream change touching the protection surface: the
+  dotnet-managed shield now keeps an Authenticode-signed assembly byte-exact
+  with a `protectionSkipped` report (CLI exit 2) instead of appending decoy
+  metadata past EOF that would silently invalidate the signature (#769); the
+  remaining seal/WASM lint discovery loops report per-file unreadable
+  candidates honestly instead of throwing (#768, verifier-side). No stripper
+  or signature changes were needed — `sync-signatures` reports NEW(0)/GONE(0),
+  `track-bla` marker drift 0/0, format changes none. unbla already meets the
+  new signed-.NET pass-through honestly (detect=clean, strip=nothing-to-strip
+  with the signed-PE residual); pinned it with a new BLA-grounded roundtrip
+  family `dotnet-signed-skip` (roundtrip now 30/30 on our originals). Fixtures
+  regenerated from our own inputs against the 3.10.15 CLI (locally-compiled
+  dotnet/PE/Mach-O/pyc artifacts churned); harness 174/174, unit tests
+  323/323, deep gate 52/52 rails.
+
 ## [0.15.3] - 2026-12-18
 ### Changed
 - **Re-validated for BLA 3.10.14** (6 commits over 3.10.13: PR #762 +
@@ -1178,7 +1196,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.3...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.4...HEAD
+[0.15.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.4
 [0.15.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.3
 [0.15.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.2
 [0.15.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.1

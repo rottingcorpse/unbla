@@ -138,6 +138,33 @@ function hardenTree(originalDir, seed, extraArgs = []) {
   rmSync(work, { recursive: true, force: true });
   return hardenedDir;
 }
+// BLA >= 3.10.15 refuses to harden an Authenticode-signed .NET assembly
+// (appending decoy metadata past EOF would invalidate the signature): it
+// reports a skipped protection (CLI exit 2) and writes a byte-exact copy.
+// This helper runs the real BLA CLI and asserts exactly that contract.
+function hardenExpectSkip(originalDir, seed) {
+  const work = join(workRoot, `work-skip-${seed}`);
+  rmSync(work, { recursive: true, force: true });
+  cpSync(originalDir, work, { recursive: true });
+  const out = mkdtempSync(join(tmpdir(), "unbla-rt-skip-"));
+  const args = [blaCli, "harden", ".", "--intensity", "bankrupt", "--seed", seed, "--output", out];
+  const r = runNode(args, { cwd: work, env: { ...process.env, BLA_STATE_DIR: join(out, ".bla-state") }, timeout: 600_000 });
+  const hardenedDir = join(workRoot, `hardened-skip-${seed}`);
+  rmSync(hardenedDir, { recursive: true, force: true });
+  cpSync(out, hardenedDir, { recursive: true });
+  rmSync(join(hardenedDir, ".bla-state"), { recursive: true, force: true });
+  rmSync(join(hardenedDir, "bla-harden-summary.json"), { force: true });
+  rmSync(work, { recursive: true, force: true });
+  rmSync(out, { recursive: true, force: true });
+  const byteIdentical = bytesIdentical(originalDir, hardenedDir).ok;
+  return {
+    ok: r.status !== 0 && byteIdentical,
+    exitStatus: r.status,
+    byteIdentical,
+    hardenedDir,
+    detail: `bla exit=${r.status}, byte-identical=${byteIdentical}`,
+  };
+}
 function stripTree(hardenedDir, tag) {
   const out = join(workRoot, `stripped-${tag}`);
   rmSync(out, { recursive: true, force: true });
@@ -700,6 +727,53 @@ function buildDotnet(dir) {
   cpSync(dll, join(dir, "app.dll"));
   rmSync(join(workRoot, "dotnet-app"), { recursive: true, force: true });
 }
+// Synthetic Authenticode-signed managed assembly: a minimal, structurally
+// valid PE32 carrying a CLR header (BSJB metadata root) plus a certificate
+// directory entry (Data Directory 4) pointing at a fake cert table at EOF.
+// BLA >= 3.10.15 refuses to harden it — appending decoy metadata past EOF
+// would invalidate the Authenticode digest — and passes it through byte-exact
+// with a protectionSkipped report (CLI exit 2). Pure Node: no dotnet SDK and
+// no signing tool required, mirroring BLA's own dotnet-authenticode-append-guard
+// fixture. Ground-truthed against a real `bla harden` run.
+function buildDotnetSignedSkip(dir) {
+  const rawDataOffset = 0x200;
+  const buf = Buffer.alloc(Math.max(0x400, rawDataOffset + 0x200), 0);
+  buf.write("MZ", 0, "ascii");
+  buf.writeUInt32LE(0x80, 0x3c); // e_lfanew
+  buf.write("PE\0\0", 0x80, "ascii");
+  buf.writeUInt16LE(0x14c, 0x84); // Machine = I386
+  buf.writeUInt16LE(1, 0x86); // NumberOfSections
+  buf.writeUInt16LE(0xe0, 0x94); // SizeOfOptionalHeader = 224
+  const opt = 0x98;
+  buf.writeUInt16LE(0x10b, opt); // PE32 magic
+  buf.writeUInt32LE(0x1000, opt + 32); // SectionAlignment
+  buf.writeUInt32LE(0x200, opt + 36); // FileAlignment
+  buf.writeUInt32LE(0x400, opt + 56); // SizeOfImage
+  buf.writeUInt32LE(0x200, opt + 60); // SizeOfHeaders
+  buf.writeUInt32LE(16, opt + 92); // NumberOfRvaAndSizes
+  const clrDir = opt + 96 + 14 * 8; // Data Directory 14 = CLR runtime header
+  buf.writeUInt32LE(0x2000, clrDir);
+  buf.writeUInt32LE(0x48, clrDir + 4);
+  const sec = opt + 0xe0; // section table
+  buf.write(".text\0\0\0", sec, "latin1");
+  buf.writeUInt32LE(0x200, sec + 8); // VirtualSize
+  buf.writeUInt32LE(0x2000, sec + 12); // VirtualAddress
+  buf.writeUInt32LE(0x200, sec + 16); // SizeOfRawData
+  buf.writeUInt32LE(rawDataOffset, sec + 20); // PointerToRawData
+  // IMAGE_COR20_HEADER at the raw data offset; metadata root 0x48 bytes in.
+  buf.writeUInt32LE(0x48, rawDataOffset); // cb
+  buf.writeUInt16LE(2, rawDataOffset + 0x04); // MajorRuntimeVersion
+  buf.writeUInt16LE(5, rawDataOffset + 0x06); // MinorRuntimeVersion
+  buf.writeUInt32LE(0x2048, rawDataOffset + 0x08); // MetaData RVA
+  buf.writeUInt32LE(0x40, rawDataOffset + 0x0c); // MetaData size
+  buf.writeUInt32LE(0x01, rawDataOffset + 0x10); // COMIMAGE_FLAGS_ILONLY
+  buf.write("BSJB", rawDataOffset + 0x48, "ascii"); // metadata root
+  // Authenticode certificate directory (Data Directory 4): file offset + size.
+  const certDir = opt + 96 + 4 * 8;
+  buf.writeUInt32LE(buf.length, certDir);
+  buf.writeUInt32LE(8, certDir + 4);
+  writeFileSync(join(dir, "app.dll"), Buffer.concat([buf, Buffer.alloc(8, 0x5a)]));
+}
 
 function checkPlist({ originalDir, strippedDir }) {
   const script = ["import plistlib, json, sys", "for path in sys.argv[1:]:", "    with open(path, 'rb') as f:", "        print(json.dumps(plistlib.load(f), sort_keys=True, default=str))"].join("\n");
@@ -971,6 +1045,14 @@ const FAMILIES = [
     check: null,
   },
   {
+    // BLA >= 3.10.15 keeps an Authenticode-signed .NET assembly byte-exact
+    // instead of appending decoy metadata that would invalidate its signature
+    // (protectionSkipped, CLI exit 2). unbla must report it clean and strip
+    // nothing — no false positive, no corruption. Pure Node fixture.
+    id: "dotnet-signed-skip", format: "dotnet", build: buildDotnetSignedSkip, mode: "bytes", expectSkip: true,
+    check: null,
+  },
+  {
     // BLA's Python shield appends a marshal decoy trailer after the root code
     // object (root written back byte-for-byte). Truncation recovers it exactly;
     // the runner enforces the functional guardrail (hardened .pyc runs => the
@@ -1073,6 +1155,38 @@ for (const fam of selected) {
 
     // 2. harden our original with BLA ourselves
     const seed = `${seedBase}-${fam.id}`;
+
+    // Skip family: BLA must refuse to harden (Authenticode-signed) and pass the
+    // artifact through byte-exact. unbla then reports it clean and strips nothing.
+    if (fam.expectSkip) {
+      const skip = hardenExpectSkip(originalDir, seed);
+      if (!skip.ok) {
+        failures++;
+        rows.push({ id: fam.id, format: fam.format, result: "FAIL", detail: `expected BLA skip, got ${skip.detail}` });
+        console.log(`✗ ${fam.id} [${fam.format}]: expected BLA protectionSkipped, got ${skip.detail}`);
+        continue;
+      }
+      const dHard = detect(skip.hardenedDir);
+      const detHardOk = dHard.status === 0 && dHard.verdict === "clean";
+      const strip = stripTree(skip.hardenedDir, fam.id);
+      const stripOk = strip.status === 0 && strip.report !== null;
+      const unverified = (strip.report?.filesWritten || []).filter((f) => f.verified !== true);
+      const removedAny = (strip.report?.filesWritten || []).some((f) => (f.removed || []).length > 0);
+      const recovery = bytesIdentical(originalDir, strip.out);
+      const ok = detHardOk && stripOk && unverified.length === 0 && !removedAny && recovery.ok;
+      if (ok) passed++;
+      else failures++;
+      const detail = [
+        `bla-skip=${skip.detail}`,
+        `detect-hardened=${dHard.verdict}/${dHard.score}`,
+        `strip=${stripOk ? (removedAny ? "FAIL-removed-something" : "ok-nothing-removed") : "FAIL"}`,
+        `recovery=${recovery.ok ? "ok" : "FAIL"} (${recovery.detail || ""})`,
+      ].join("; ");
+      rows.push({ id: fam.id, format: fam.format, result: ok ? "PASS" : "FAIL", detail });
+      console.log(`${ok ? "✓" : "✗"} ${fam.id} [${fam.format}] ${detail}`);
+      continue;
+    }
+
     const hardenedDir = hardenTree(originalDir, seed, fam.hardenArgs || []);
 
     // 3. detect our freshly hardened artifact
