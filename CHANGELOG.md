@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.5] - 2026-12-19
+### Changed
+- **Re-validated for BLA 3.10.16** (PR batch #778–#796 over 3.10.15: setup
+  MCP binary-ownership narrowed to the `mcp` subcommand (#792), Codex TOML
+  literal/escaped quoted-key parsing (#791), raised-precision JS string
+  red-team probe budgets (#788), dependency patches). None of it touches the
+  protection surface: `sync-signatures` reports NEW(0)/GONE(0), `track-bla`
+  marker drift 0/0, format changes none — no stripper or signature changes
+  were needed. Roundtrip 30/30 on our own originals against the 3.10.16 CLI;
+  fixtures regenerated from our own inputs (locally-compiled dotnet/PE/Mach-O/
+  pyc artifacts churned); harness 174/174, unit tests 323/323, deep gate
+  52/52 rails.
+
 ## [0.15.4] - 2026-12-19
 ### Changed
 - **Re-validated for BLA 3.10.15** (4 commits over 3.10.14: PR #768, #769 +
@@ -1196,7 +1209,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.4...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.5...HEAD
+[0.15.5]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.5
 [0.15.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.4
 [0.15.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.3
 [0.15.2]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.2
