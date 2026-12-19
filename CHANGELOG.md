@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   29/29 on our originals, harness 174/174, unit tests 323/323, deep gate
   52/52 rails.
 
-[0.15.0] - 2026-12-15
+## [0.15.0] - 2026-12-15
 ### Added
 - **Binary plist (bplist00) stripper — BLA's apple-plist shield reversed on
   the binary representation too.** BLA's `protectBinaryPlist` appends decoy
@@ -101,7 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plaintext in the container; the existing `fmt.plist.*` signatures already
   detect hardened binaries (verified: confirmed, score 54).
 
-[0.14.0] - 2026-12-15
+## [0.14.0] - 2026-12-15
 ### Added
 - **ZIP/APK archive shield stripper — semantic recovery of BLA's
   archive-zip / android-apk shields.** BLA protects ZIP-shaped archives in
