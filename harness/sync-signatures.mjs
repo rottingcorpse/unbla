@@ -135,4 +135,25 @@ if (gone.length) {
   console.log("GONE (0) — no stale string signatures.");
 }
 
+// ---------------------------------------------------------------------------
+// 4. Generic marker sweep — the fixed pattern list above only sees markers
+//    unbla already knows. This sweeps marker-like literals across BLA's WHOLE
+//    protection layer and diffs against unbla's entire vocabulary, so
+//    genuinely new marker vocabulary can no longer hide behind "0 new".
+// ---------------------------------------------------------------------------
+const { genericMarkerSweep, loadMarkerReview } = await import("./coverage-matrix.mjs");
+const sweep = await genericMarkerSweep(blaSrc);
+const review = loadMarkerReview();
+console.log();
+if (sweep.available) {
+  const unreviewed = sweep.fresh.filter((c) => !review.reviewed.has(c.marker));
+  console.log(`GENERIC SWEEP — ${sweep.scanned} protection-layer file(s) scanned; ${sweep.fresh.length} unknown candidate(s), ${unreviewed.length} unreviewed`);
+  for (const c of unreviewed.slice(0, 20)) console.log(`  ? ${c.marker} [${c.label}] (${c.file})`);
+  if (unreviewed.length > 20) console.log(`  … +${unreviewed.length - 20} more`);
+  if (!unreviewed.length) console.log("  all candidates are in the DB or reviewed in harness/marker-review.json");
+  console.log("  (hardrails fails on unreviewed candidates — review each, don't ignore)");
+} else {
+  console.log("GENERIC SWEEP — unavailable (no BLA src/shields)");
+}
+
 process.exit(0);

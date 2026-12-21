@@ -43,6 +43,7 @@
  */
 import { inflateRawSync, deflateRawSync } from "node:zlib";
 import { stripDexTrailer } from "./dex.js";
+import { stripIl2cppTrailer } from "./il2cpp.js";
 
 // --- ZIP parsing (mirrors BLA's admitted subset — see archive.ts readZipEntries) ---
 
@@ -173,7 +174,6 @@ const DECOY_MANIFEST_NAMES = new Set([
 const JNI_SO_NAME = "lib/arm64-v8a/libbla_enclave_jni.so";
 const XREF_MARKER = "BLA-DEX-XREF-V1";
 const SCHEMA_MARKER = "bla-archive-enclave-shield/v1";
-const TARPIT_LITERALS = Buffer.from("\0Enclave.Ring0.Tarpit_", "utf8");
 
 /**
  * Classify archive entries: which are BLA decoys (excisable), and is the
@@ -219,23 +219,12 @@ export function reverseMemberHardening(name, data) {
     return { data, kind: undefined, residual: r.residual };
   }
   if (lower.endsWith("global-metadata.dat")) {
-    if (data.length < 256 || data.readUInt32LE(0) !== 0xfab11baf) {
-      return { data, kind: undefined, residual: "global-metadata.dat member is not a valid IL2CPP metadata container" };
-    }
-    const idx = data.indexOf(TARPIT_LITERALS);
-    if (idx < 0) return { data, kind: undefined, residual: undefined }; // no trailer
-    if (idx === 0) return { data, kind: undefined, residual: "global-metadata.dat trailer starts at offset 0 — not a simple append" };
-    const out = Buffer.from(data.subarray(0, idx));
-    // Mirror BLA's own admission sanity: declared section extents must lie
-    // inside the truncated container (offset/size u32 pairs from @8).
-    for (let at = 8; at + 8 <= 256; at += 8) {
-      const offset = out.readUInt32LE(at);
-      const size = out.readUInt32LE(at + 4);
-      if (size > 0 && offset + size > out.length) {
-        return { data, kind: undefined, residual: "global-metadata.dat trailer truncation leaves declared section extents past EOF — kept unchanged" };
-      }
-    }
-    return { data: out, kind: "il2cpp-trailer", residual: undefined };
+    // Single source of truth: the standalone il2cpp stripper owns the trailer
+    // recogniser contract (anchor + decoy-frame validation + extent recheck).
+    const r = stripIl2cppTrailer(data);
+    if (r.text !== undefined) return { data: r.text, kind: "il2cpp-trailer", residual: r.residual };
+    // undefined text: either not hardened (no residual) or refused (residual).
+    return { data, kind: undefined, residual: r.residual };
   }
   return { data, kind: undefined, residual: undefined };
 }

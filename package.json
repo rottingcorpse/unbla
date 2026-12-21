@@ -1,6 +1,6 @@
 {
   "name": "unbla",
-  "version": "0.15.5",
+  "version": "0.15.6",
   "description": "Detect and neutralize BLA (Blind LLM Agents) anti-reverse-engineering protection. Security-research CLI.",
   "type": "module",
   "bin": {
@@ -21,6 +21,7 @@
     "harness": "node harness/run-harness.mjs",
     "sync-sigs": "node harness/sync-signatures.mjs",
     "track-bla": "node harness/track-bla.mjs",
+  "coverage": "node harness/coverage-matrix.mjs",
     "mcp": "node bin/unbla-mcp.js",
     "hardrails": "node harness/hardrails.mjs",
     "roundtrip": "node harness/roundtrip.mjs"

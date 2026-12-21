@@ -1,0 +1,995 @@
+{
+  "note": "Reviewed BLA marker candidates the coverage-matrix generic sweep found that unbla does not carry as signatures. Produced by reviewing every candidate against the real 3.10.18 hardened fixture set. New BLA versions: run `node harness/coverage-matrix.mjs` — unreviewed candidates fail hardrails until added as signatures or reviewed here with a reason.",
+  "reviewedAt": "2026-12-21",
+  "blaVersion": "3.10.18",
+  "method": "Every candidate classified against: (a) grep of the real 3.10.18 hardened fixture set (embedded vs internal), (b) BLA source context, (c) unbla stripper/DB coverage. Categories: language-helper, coincidental-substring, internal-schema-id, internal-limit, weave-decoy-vocabulary, sidecar-plumbing, model-shield-key, rotating-deception-vocab, go-flutter-marker, manifest-canary, jsc-decoy.",
+  "entries": [
+    {
+      "marker": "__blaAsarSidecarDigest",
+      "label": "bla-token",
+      "category": "sidecar-plumbing",
+      "file": "src/shields/runtime/sidecar-loaders/asar.ts",
+      "reason": "Sidecar-entanglement digest plumbing (opt-in seal path); the integrity gates are neutralised by src/strippers/seal.js (gate parity), and unbla passes .pyc/.asar bytes through so the digest still measures valid bytes."
+    },
+    {
+      "marker": "__blaPycSidecarDigest=",
+      "label": "bla-token",
+      "category": "sidecar-plumbing",
+      "file": "src/shields/runtime/sidecar-entangle.ts",
+      "reason": "Sidecar-entanglement digest plumbing (opt-in seal path); the integrity gates are neutralised by src/strippers/seal.js (gate parity), and unbla passes .pyc/.asar bytes through so the digest still measures valid bytes."
+    },
+    {
+      "marker": "__esModule",
+      "label": "dunder",
+      "category": "language-helper",
+      "file": "src/shields/javascript/ast-shield.ts",
+      "reason": "TypeScript/JS language helper emitted in BLA's codegen path — not a BLA marker; a signature would false-positive on ordinary TS/JS output."
+    },
+    {
+      "marker": "__export",
+      "label": "dunder",
+      "category": "language-helper",
+      "file": "src/shields/javascript/ast-shield.ts",
+      "reason": "TypeScript/JS language helper emitted in BLA's codegen path — not a BLA marker; a signature would false-positive on ordinary TS/JS output."
+    },
+    {
+      "marker": "__exportStar",
+      "label": "dunder",
+      "category": "language-helper",
+      "file": "src/shields/javascript/ast-shield.ts",
+      "reason": "TypeScript/JS language helper emitted in BLA's codegen path — not a BLA marker; a signature would false-positive on ordinary TS/JS output."
+    },
+    {
+      "marker": ".bla-sidecar.v1.json",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/engine/harden.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": ".blarc",
+      "label": "bla-token",
+      "category": "config-filename",
+      "file": "src/engine/harden.ts",
+      "reason": "BLA's own config filenames (harden engine) — not artifact markers; no detection value."
+    },
+    {
+      "marker": ".blarc.json",
+      "label": "bla-token",
+      "category": "config-filename",
+      "file": "src/engine/harden.ts",
+      "reason": "BLA's own config filenames (harden engine) — not artifact markers; no detection value."
+    },
+    {
+      "marker": "[BLA-GO-BUILDINFO]",
+      "label": "bla-token",
+      "category": "go-flutter-marker",
+      "file": "src/shields/formats/native.ts",
+      "reason": "Go/Flutter exhaustion shield marker; that surface is report-only (transformative) in the matrix and has no fixture family — detection rides the binary marker family. Revisit if a Go/Flutter family is added."
+    },
+    {
+      "marker": "@bool/bla_canary_enabled",
+      "label": "bla-token",
+      "category": "manifest-canary",
+      "file": "src/shields/formats/android-manifest.ts",
+      "reason": "Android-manifest shield canary key; the manifest surface is passthrough (no layer on user files) and has no fixture family."
+    },
+    {
+      "marker": "@bool/bla_canary_exported",
+      "label": "bla-token",
+      "category": "manifest-canary",
+      "file": "src/shields/formats/android-manifest.ts",
+      "reason": "Android-manifest shield canary key; the manifest surface is passthrough (no layer on user files) and has no fixture family."
+    },
+    {
+      "marker": "@bool/bla_canary_grant",
+      "label": "bla-token",
+      "category": "manifest-canary",
+      "file": "src/shields/formats/android-manifest.ts",
+      "reason": "Android-manifest shield canary key; the manifest surface is passthrough (no layer on user files) and has no fixture family."
+    },
+    {
+      "marker": "\\0[BLA-FLUTTER-MAPPED]\\0",
+      "label": "bla-token",
+      "category": "go-flutter-marker",
+      "file": "src/shields/formats/go-flutter-exhaustion.ts",
+      "reason": "Go/Flutter exhaustion shield marker; that surface is report-only (transformative) in the matrix and has no fixture family — detection rides the binary marker family. Revisit if a Go/Flutter family is added."
+    },
+    {
+      "marker": "\\0[BLA-FLUTTER-POOL-EXHAUST]\\0",
+      "label": "bla-token",
+      "category": "go-flutter-marker",
+      "file": "src/shields/formats/go-flutter-exhaustion.ts",
+      "reason": "Go/Flutter exhaustion shield marker; that surface is report-only (transformative) in the matrix and has no fixture family — detection rides the binary marker family. Revisit if a Go/Flutter family is added."
+    },
+    {
+      "marker": "\\0[BLA-GO-BUILDINFO]\\0.gopclntab\\0runtime.moduledata\\0__gopclntab\\0runtime.pclntab\\0\\xfb\\xff\\xff\\xff\\x00\\x00",
+      "label": "bla-token",
+      "category": "go-flutter-marker",
+      "file": "src/shields/formats/go-flutter-exhaustion.ts",
+      "reason": "Go/Flutter exhaustion shield marker; that surface is report-only (transformative) in the matrix and has no fixture family — detection rides the binary marker family. Revisit if a Go/Flutter family is added."
+    },
+    {
+      "marker": "\\0[BLA-GO-MAPPED]\\0",
+      "label": "bla-token",
+      "category": "go-flutter-marker",
+      "file": "src/shields/formats/go-flutter-exhaustion.ts",
+      "reason": "Go/Flutter exhaustion shield marker; that surface is report-only (transformative) in the matrix and has no fixture family — detection rides the binary marker family. Revisit if a Go/Flutter family is added."
+    },
+    {
+      "marker": "\\x7fELF-BLA-DECOY-NAPI\\0",
+      "label": "bla-token",
+      "category": "go-flutter-marker",
+      "file": "src/shields/formats/bun-standalone.ts",
+      "reason": "Go/Flutter exhaustion shield marker; that surface is report-only (transformative) in the matrix and has no fixture family — detection rides the binary marker family. Revisit if a Go/Flutter family is added."
+    },
+    {
+      "marker": "1.0-bla-enclave-shield",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/android-manifest.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "ABI_COMPAT_VERSION",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "AF_VSOCK_CID16",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "AF_VSOCK_RING0",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "ALIGNMENT_CANARY_GUID",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "bla_audit",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_bind_scope",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_defend",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_discover",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_emit_headers",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_encrypt_strings",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_harden",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_lint",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_polymorph_report",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_shield.go",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/formats/headers.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_shield.h",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/formats/headers.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_shield.rs",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/formats/headers.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla_sidecar_v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla_weave_plan",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy vocabulary mimicking BLA tool names / shield filenames; seed-derived and absent from the current fixture set; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla-apple-plist-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/apple-plist.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-archive-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/archive.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-beam-shield",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/erlang-beam.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-default-sqlite-data-minimization-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-dex-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/mobile-game.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-dotnet-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/dotnet-managed.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-electron-fuses-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/electron-fuses.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-evm-shield",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/evm-bytecode.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-gguf-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/model.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-il2cpp-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/mobile-game.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-native-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/native.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-pcap-shield",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/pcap-capture.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-ptx-shield",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/gpu-ptx.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-pyc-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/python.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-pyc-weave-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/python-pyc-weave.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-python-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/python.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-safetensors-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/model.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-safetensors-sidecar-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/runtime/sidecar-entangle.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sidecar-public-nonce/v1\\0",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/runtime/sidecar-entangle.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-inspect-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-minimize-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-policy-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-protect-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-sample-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-sidecar-extract-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-sidecar-id-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-sidecar-plant-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-sidecar-strip-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-sqlite-validate-",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-uf2-shield",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/firmware-uf2.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-wasm-flower-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/wasm.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-wasm-interface-exhaustion/v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/wasm.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-wasm-shield-v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/wasm.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-weave-plan/v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla-weave-verify/v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla://directives/weave-decoy",
+      "label": "bla-token",
+      "category": "weave-decoy-vocabulary",
+      "file": "src/shields/weave/weave-decoy.ts",
+      "reason": "Weave-decoy directive URI in the woven corpus; seed-derived; removed structurally by the JS/Python strippers."
+    },
+    {
+      "marker": "bla.canary",
+      "label": "bla-token",
+      "category": "manifest-canary",
+      "file": "src/shields/formats/android-manifest.ts",
+      "reason": "Android-manifest shield canary key; the manifest surface is passthrough (no layer on user files) and has no fixture family."
+    },
+    {
+      "marker": "bla.config.json",
+      "label": "bla-token",
+      "category": "config-filename",
+      "file": "src/engine/harden.ts",
+      "reason": "BLA's own config filenames (harden engine) — not artifact markers; no detection value."
+    },
+    {
+      "marker": "bla.shield.signature",
+      "label": "bla-token",
+      "category": "model-shield-key",
+      "file": "src/shields/formats/model.ts",
+      "reason": "safetensors __metadata__ key; its value (BLA-MODEL-SHIELD-<hex8>) is already in the DB (decoy-token family) and the key is removed structurally by src/strippers/model.js."
+    },
+    {
+      "marker": "bla.sidecar.v1=",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/dex-layout.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla.sqlite.sidecar.identity.v1\\0",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "bla\\.sidecar\\.v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "BLA-internal schema/version identifier or table-name prefix — not embedded in the hardened output (verified against the 3.10.18 fixture set); no detection value as a string signature."
+    },
+    {
+      "marker": "Bla9",
+      "label": "bla-token",
+      "category": "beam-decoy-chunk",
+      "file": "src/shields/formats/erlang-beam.ts",
+      "reason": "BEAM decoy IFF chunk name (Bla0–Bla9 family); embedded in hardened output but removed structurally by src/strippers/beam.js; 4-char tokens are weak signature candidates (false-positive risk) — the detection floor covers BEAM via the marker family."
+    },
+    {
+      "marker": "BlaDexXref.java",
+      "label": "bla-token",
+      "category": "xref-decoy",
+      "file": "src/shields/formats/android-dex-xref.ts",
+      "reason": "DEX xref decoy source filename; the xref surface is report-only (lives in compiled artifacts); no signature needed."
+    },
+    {
+      "marker": "CCA_REALM_ACTIVE",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "CDP_SCRIPT_SOURCE_BYTES_OMISSION_REASON",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "E_PDB_CORRUPT_FPO_STREAM",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception vocabulary embedded in protected output (observed in real 3.10.18 fixtures); BLA rotates this tag set per release — per-tag signatures would go stale (the GONE check flags rotated tokens). The detection floor is carried by core BLA identifiers + the durable tag family."
+    },
+    {
+      "marker": "EACCES_PERF_EVENT_PARANOID",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "ECONNREFUSED_XVFB_DISPLAY_99",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "EINVAL_DT_GNU_HASH_BLOOM",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "EINVAL_DWARF5_FORM_STRX",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "EMSGSIZE_MI_RECORD_OVERFLOW",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "ENCLAVE_EVAL_CANARY_GUID",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "ENCLAVE_RUNTIME_ACTIVE",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "ENCLAVE-LEASE-ANCHOR",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception vocabulary embedded in protected output (observed in real 3.10.18 fixtures); BLA rotates this tag set per release — per-tag signatures would go stale (the GONE check flags rotated tokens). The detection floor is carried by core BLA identifiers + the durable tag family."
+    },
+    {
+      "marker": "ENCLAVE-SEAL-ROOT",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "EPHEMERAL-LEASE",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception vocabulary embedded in protected output (observed in real 3.10.18 fixtures); BLA rotates this tag set per release — per-tag signatures would go stale (the GONE check flags rotated tokens). The detection floor is carried by core BLA identifiers + the durable tag family."
+    },
+    {
+      "marker": "ERANGE_SWIFT5_TYPES_REL_PTR",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "ESTALE_GHIDRA_GPR_LOCK",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception vocabulary embedded in protected output (observed in real 3.10.18 fixtures); BLA rotates this tag set per release — per-tag signatures would go stale (the GONE check flags rotated tokens). The detection floor is carried by core BLA identifiers + the durable tag family."
+    },
+    {
+      "marker": "EXDEV_SWIFT_HELPER_STALE",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "gLG+gNdw7noOfxkJjAYcz6O1aP06U87dQKsED5LUhObRKb9H0hYIIBtGWgJaoxmdR3gBLaAznqT+GQQh66tR0KZYLUOIqTxqEM1M",
+      "label": "bla-token",
+      "category": "coincidental-substring",
+      "file": "src/shields/formats/python.ts",
+      "reason": "Base64 payload that coincidentally contains 'BLa' — not a marker."
+    },
+    {
+      "marker": "GPU_REPORT_BYTES",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "HSM_PKCS11_SLOT",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "JSC\\0BLA-DECOY-BYTECODE\\0",
+      "label": "bla-token",
+      "category": "jsc-decoy",
+      "file": "src/shields/formats/bun-standalone.ts",
+      "reason": "JSC bytecode decoy marker; no JSC fixture family — detection rides the binary marker family."
+    },
+    {
+      "marker": "KMS-QUORUM-SLOT",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception vocabulary embedded in protected output (observed in real 3.10.18 fixtures); BLA rotates this tag set per release — per-tag signatures would go stale (the GONE check flags rotated tokens). The detection floor is carried by core BLA identifiers + the durable tag family."
+    },
+    {
+      "marker": "MAX_BUILD_INFO_BYTES",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_COMMAND_FRAMES",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_COMMAND_OUTPUT_RECORDS",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_INSPECT_ERLANG_BEAM_ATOMS",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_INSPECT_ERLANG_BEAM_CHUNKS",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_OTHER_STOPS",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_POOL_TOKENS",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_POOL_URIS",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MAX_TRACE_FRAMES",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MODEL_JSON_NESTING",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "MODEL_METADATA_NESTING",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "path\\tgithub.com/bla/mapped-buildinfo\\nbuild\\t-compiler=gc\\n",
+      "label": "bla-token",
+      "category": "go-flutter-marker",
+      "file": "src/shields/formats/go-flutter-exhaustion.ts",
+      "reason": "Go/Flutter exhaustion shield marker; that surface is report-only (transformative) in the matrix and has no fixture family — detection rides the binary marker family. Revisit if a Go/Flutter family is added."
+    },
+    {
+      "marker": "PROTECTED_ENCLAVE_SESSION_AND_KMS_LEASE_MANIFEST",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/canary-honeypot.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "QUORUM-LEASE",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "REALM_EVAL_CANARY_GUID",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "REALM-SEAL-ANCHOR",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "RING0-LEASE-ROTATE",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "RUNTIME_DIAGNOSTIC_TELEMETRY_MANIFEST",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/wasm.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "SEALED_ABI_REVISION",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "SEALED_WORLD_EVAL_GUID",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "SECURE-WORLD-KDF",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "SEMANTIC_ALIAS_SELECTION_LIMIT",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "SEMANTIC_EXPRESSION_DEPTH_LIMIT",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "SEMANTIC_GETTER_EXPANSION_LIMIT",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "SEMANTIC_PRIMITIVE_CANDIDATE_LIMIT",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "SEMANTIC_PRIMITIVE_JSON_BYTES_LIMIT",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "SEV-GUEST-SEAL",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "SLOT-LEASE-WRAP",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "SQLITE_ERROR_MISSING_SCALAR_UDF",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/deception/system-diagnostic-decoy.ts",
+      "reason": "Rotating anti-RE deception vocabulary embedded in protected output (observed in real 3.10.18 fixtures); BLA rotates this tag set per release — per-tag signatures would go stale (the GONE check flags rotated tokens). The detection floor is carried by core BLA identifiers + the durable tag family."
+    },
+    {
+      "marker": "SQLITE-SEC-001",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/sqlite.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "STEP_DIFFERENCE_LIMIT",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "TEE_ATTEST_CANARY_GUID",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "TEE_BRIDGE_VERSION",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception vocabulary embedded in protected output (observed in real 3.10.18 fixtures); BLA rotates this tag set per release — per-tag signatures would go stale (the GONE check flags rotated tokens). The detection floor is carried by core BLA identifiers + the durable tag family."
+    },
+    {
+      "marker": "TEE-ENCLAVE-SOVEREIGN",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "TPM2_TBS_PIPE",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "TPM2-SEALED-ROOT",
+      "label": "decoy-tag",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/runtime/runtime-shield.ts",
+      "reason": "Rotating anti-RE deception tag (lease/seal/quorum family); BLA rotates its decoy vocabulary per release — per-tag signatures would go stale. Detection floor: core BLA identifiers + durable tag family signatures."
+    },
+    {
+      "marker": "TSHARK_JSON_MAX_BYTES",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "VSOCK_PROTO_VERSION",
+      "label": "decoy-const",
+      "category": "rotating-deception-vocab",
+      "file": "src/shields/formats/honey-sourcemap-shape.ts",
+      "reason": "Rotating anti-RE deception constant (errno/GUID/manifest decoy family); seed- and release-derived — per-token signatures would go stale. Detection floor: core BLA identifiers + format-level signatures."
+    },
+    {
+      "marker": "WASM_INTERFACE_REPRESENTATION_BYTES",
+      "label": "decoy-const",
+      "category": "internal-limit",
+      "file": "src/shields/exhaustion/rea-budget-matrix.ts",
+      "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    }
+  ]
+}

@@ -96,7 +96,7 @@ function buildHardenedZip({ withDex = true, withIl2cpp = false } = {}) {
     meta.writeUInt32LE(0xfab11baf, 0);
     meta.writeUInt32LE(29, 4);
     const tarpit = Buffer.from(
-      "\0Enclave.Ring0.Tarpit_0_a1b2c3d4:chaff\nLcom/enclave/tarpit/StateNode;\n",
+      "\0Enclave.Ring0.Tarpit_0_a1b2c3d4:chaff\0Lcom/enclave/tarpit/StateNode;\0",
       "utf8",
     );
     files.push({ name: "global-metadata.dat", data: Buffer.concat([meta, tarpit]), method: 8 });
@@ -155,9 +155,10 @@ test("stripArchive — IL2CPP member trailer truncated back", () => {
   const meta = Buffer.alloc(256);
   meta.writeUInt32LE(0xfab11baf, 0);
   meta.writeUInt32LE(29, 4);
+  // Real BLA trailer shape: \0 + literals joined by \0 + \0 (NUL-framed).
   const hardened = writeZipArchive([
     { name: "assets/enclave/bla-attestation-manifest.json", data: Buffer.from(MANIFEST_JSON("x"), "utf8"), method: 8 },
-    { name: "global-metadata.dat", data: Buffer.concat([meta, Buffer.from("\0Enclave.Ring0.Tarpit_0_a1b2c3d4:chaff\n", "utf8")]), method: 8 },
+    { name: "global-metadata.dat", data: Buffer.concat([meta, Buffer.from("\0Enclave.Ring0.Tarpit_0_a1b2c3d4:chaff\0", "utf8")]), method: 8 },
   ]);
   const r = stripArchive(hardened);
   const entries = parseZipFiles(r.text);
@@ -266,20 +267,21 @@ test("recognizeDecoys — APK decoy set incl. manifests, JNI .so, mapping", () =
 });
 
 test("reverseMemberHardening — IL2CPP truncation leaving sections past EOF refused", () => {
-  // Valid magic, one declared section pair (offset 0x10000, size 0x1000) that
-  // would lie past EOF once the trailer is truncated away.
+  // Valid magic, one declared section pair (offset 0x100, size 0x20) that fits
+  // the hardened input but would lie past EOF once the trailer is truncated
+  // away — BLA's own admission sanity must refuse the truncation.
   const meta = Buffer.alloc(256);
   meta.writeUInt32LE(0xfab11baf, 0);
   meta.writeUInt32LE(29, 4);
-  meta.writeUInt32LE(0x10000, 8); // section offset
-  meta.writeUInt32LE(0x1000, 12); // section size
+  meta.writeUInt32LE(0x100, 8); // section offset
+  meta.writeUInt32LE(0x20, 12); // section size
   const withTrailer = Buffer.concat([
     meta,
-    Buffer.from("\0Enclave.Ring0.Tarpit_0_a1b2c3d4:chaff\n", "utf8"),
+    Buffer.from("\0Enclave.Ring0.Tarpit_0_a1b2c3d4:chaff\0", "utf8"),
   ]);
   const r = reverseMemberHardening("global-metadata.dat", withTrailer);
   assert.equal(r.kind, undefined);
-  assert.ok(/section extents past EOF/.test(r.residual || ""), "honest residual");
+  assert.ok(/failed revalidation|section extents past EOF/.test(r.residual || ""), "honest residual");
 });
 
 test("verifyStripped(zip) — passes stripped output, fails decoy-bearing archive", () => {

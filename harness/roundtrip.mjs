@@ -685,6 +685,21 @@ function buildDex(dir) {
   b.writeUInt32LE(dexAdler32(b.subarray(12)), 8);
   writeFileSync(join(dir, "classes.dex"), b);
 }
+function buildIl2cppProbe(dir) {
+  // Unity IL2CPP global-metadata.dat: v29-style header (magic + version,
+  // zeroed section pairs) + a body with NUL runs. BLA's mobile-game shield
+  // appends a decoy trailer; stripping must restore the container byte-exact.
+  const hdr = Buffer.alloc(256);
+  hdr.writeUInt32LE(0xfab11baf, 0);
+  hdr.writeUInt32LE(29, 4);
+  const body = Buffer.concat([
+    Buffer.from(`${RT} il2cpp probe stringpool\0`, "utf8"),
+    Buffer.alloc(64, 0),
+    Buffer.from("class-table-fake-entry\0", "utf8"),
+    Buffer.alloc(128, 0x5a),
+  ]);
+  writeFileSync(join(dir, "global-metadata.dat"), Buffer.concat([hdr, body]));
+}
 function buildNativeElf(dir) {
   const src = join(workRoot, "rt_probe.c");
   const lib = join(workRoot, "rt_lib.c");
@@ -1026,6 +1041,10 @@ const FAMILIES = [
   },
   {
     id: "android-dex", format: "dex", build: buildDex, mode: "bytes",
+    check: null,
+  },
+  {
+    id: "il2cpp-probe", format: "il2cpp", build: buildIl2cppProbe, mode: "bytes",
     check: null,
   },
   {

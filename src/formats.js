@@ -68,6 +68,8 @@ export function detectFormat(path, buf) {
   if (startsWith(buf, 0x00, 0x61, 0x73, 0x6d)) return { format: "wasm", via: "magic", ext };
   if (startsWith(buf, 0x53, 0x51, 0x4c, 0x69)) return { format: "sqlite", via: "magic", ext }; // "SQLite format 3\0"
   if (startsWith(buf, 0x64, 0x65, 0x78, 0x0a)) return { format: "dex", via: "magic", ext }; // "dex\n"
+  // Unity IL2CPP global-metadata.dat: magic 0xFAB11BAF (LE bytes AF 1B B1 FA).
+  if (startsWith(buf, 0xaf, 0x1b, 0xb1, 0xfa)) return { format: "il2cpp", via: "magic", ext };
   if (startsWith(buf, 0x47, 0x47, 0x55, 0x46)) return { format: "gguf", via: "magic", ext }; // "GGUF"
   if (looksAsar(buf)) return { format: "asar", via: "magic", ext };
   if (looksPyc(buf)) return { format: "pyc", via: "magic", ext };
@@ -124,7 +126,7 @@ export const TEXT_FORMATS = new Set([
 
 /** Binary formats scanned via byte-string search. */
 export const BINARY_FORMATS = new Set([
-  "wasm", "elf", "pe", "macho", "dex", "sqlite", "gguf", "pyc", "asar",
+  "wasm", "elf", "pe", "macho", "dex", "il2cpp", "sqlite", "gguf", "pyc", "asar",
   "zip", "apk", "beam", "jvm", "uf2", "pcap", "safetensors", "evm", "binary",
 ]);
 

@@ -62,6 +62,11 @@ const DECOY_NAME_RE = /\b(?:resolve|fold|advance|expand|reconcile|sample|collect
 // Mirrors the count BLA's own inspectAndroidDex uses to recognize its shield.
 const DEX_ENCLAVE_DESCRIPTOR_RE = /Lcom\/enclave\/[A-Za-z0-9_\/$]+;/g;
 const DEX_TEE_BRIDGE_ANCHOR = "Lcom/enclave/sgx/TeeAttestationBridge;";
+// BLA's IL2CPP shield builds every decoy literal as
+// `Enclave.Ring0.Tarpit_<i>_<prng.hex(8)>:<chaff>` — the fixed stem is the
+// structural recognizer for its appended trailer (a clean container never
+// carries it). Mirrors the anchor stripIl2cppTrailer keys on.
+const IL2CPP_TARPIT_RE = /Enclave\.Ring0\.Tarpit_\d+_[0-9a-f]{8}:/g;
 // Structural decoy-kernel signature (seed-independent). Mirrors BLA's own
 // inspectGpuPtx(): a single-.u64-param entry whose parameter is exactly
 // `<entry>_param_0`; a run of >= 8 is the shield.
@@ -117,7 +122,7 @@ export function scanFile(file, opts = {}) {
     verdict: "clean",
     matches: [],          // { id, weight, cat, note, sample? }
     categories: [],       // unique cats hit
-    structural: { hexSuffixIdents: 0, decoyNames: 0, dexDecoyDescriptors: 0 },
+    structural: { hexSuffixIdents: 0, decoyNames: 0, dexDecoyDescriptors: 0, il2cppTarpitLiterals: 0 },
     errors: [],
   };
 
@@ -207,6 +212,28 @@ export function scanFile(file, opts = {}) {
         sample: null,
       });
       if (!result.categories.includes("format:dex")) result.categories.push("format:dex");
+    }
+  }
+
+  // --- IL2CPP structural pass (trailer recognizer) ---
+  // BLA's mobile-game shield appends `Enclave.Ring0.Tarpit_<i>_<hex8>:<chaff>`
+  // decoy literals to global-metadata.dat. There is no BLA-side inspector to
+  // mirror (unlike inspectAndroidDex), so the recognizer is unbla's own:
+  // at least one well-formed Tarpit literal inside a 0xFAB11BAF container
+  // means the trailer is present. Same contract stripIl2cppTrailer strips by.
+  if (fmt.format === "il2cpp") {
+    const tarpitHits = haystack.match(IL2CPP_TARPIT_RE);
+    result.structural.il2cppTarpitLiterals = tarpitHits ? tarpitHits.length : 0;
+    if (result.structural.il2cppTarpitLiterals >= 1) {
+      contentScore = Math.max(contentScore, VERDICT_THRESHOLDS.medium);
+      result.matches.push({
+        id: "fmt.il2cpp-trailer-parity",
+        weight: VERDICT_THRESHOLDS.medium,
+        cat: "format:il2cpp",
+        note: `IL2CPP decoy trailer present: ${result.structural.il2cppTarpitLiterals} Enclave.Ring0.Tarpit_ literal(s) in the trailing region`,
+        sample: null,
+      });
+      if (!result.categories.includes("format:il2cpp")) result.categories.push("format:il2cpp");
     }
   }
 

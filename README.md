@@ -61,6 +61,7 @@ binding rejects any modification; reported honestly, not forced.
 | Native ELF/PE/Mach-O | recovered* | EOF trailer + mapped `.enclave` segment/section removed, headers rebuilt; *signed binaries stay report-only (re-signing needs a key) |
 | .NET (managed PE) | recovered | appended BLA metadata section truncated byte-exact; IL never rewritten |
 | Android DEX | recovered* | appended decoy trailer truncated byte-exactly (validated against BLA's own recognizer thresholds); *internal xref/layout layers reported as residual |
+| IL2CPP metadata (`global-metadata.dat`) | recovered | appended `Enclave.Ring0.Tarpit_*` decoy trailer truncated byte-exactly (Tarpit_0-anchored frame validation; anything that doesn't validate is copied through with a residual) |
 | PYC (CPython bytecode) | recovered | marshal decoy trailer truncated + opt-in `--weave-decoys` co_consts weave reversed byte-exactly (decoys removed, shared tuples reconstructed, refs renumbered); anything not invertible with confidence stays an honest residual |
 | JVM (.class) | recovered | decoy constant-pool run + `BlaEnclaveDelegation` attribute removed — byte-identical |
 | APK / ZIP / JAR | recovered* | decoy entries excised + `.dex`/IL2CPP member trailers reversed; BLA rebuilds the archive, so recovery is semantic — surviving entries byte-identical; *non-canonical ZIPs copied through with a residual |
@@ -84,18 +85,19 @@ Everything here is tested against real BLA output, not guesses:
 
 ```sh
 npm test                 # unit tests
-npm run harness          # end-to-end: 29 fixture families, clean/hardened pairs, required self-verify
+npm run harness          # end-to-end: 30 fixture families, clean/hardened pairs, required self-verify
 npm run roundtrip        # protect→unprotect on unbla-authored originals (never BLA example baselines) +
                          # functional guardrail: if the hardened artifact runs, the stripped one must run identically
 npm run hardrails        # structural completeness gate — run before releasing
 npm run track-bla        # check the BLA registry for new versions / changed format shields
+npm run coverage         # BLA format/marker surface vs unbla coverage (the anti-blindspot net)
 ```
 
 The harness proves, per format family, that a hardened artifact strips back to
 something functionally equivalent to its clean source (byte-identical where the
 format allows it, e.g. BEAM via erlang, EVM via @ethereumjs/vm, PTX via ptxas;
-UF2 firmware, libpcap captures, unsigned ELF/PE/Mach-O binaries and Android DEX
-containers come back byte-identical to the clean image).
+UF2 firmware, libpcap captures, unsigned ELF/PE/Mach-O binaries, Android DEX
+and IL2CPP metadata containers come back byte-identical to the clean image).
 
 ## Release
 

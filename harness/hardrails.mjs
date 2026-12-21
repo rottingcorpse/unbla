@@ -9,7 +9,9 @@
  * Checks:
  *   1. signature DB integrity (unique ids, valid kinds/weights, sane thresholds)
  *   2. format matrix completeness — every BLA format shield maps to an honest
- *      unbla coverage status; every "stripped" status has a real stripper
+ *      unbla coverage status; every "stripped" status has a real stripper;
+ *      BLA's canonical ArtifactFormat union is fully mapped in format
+ *      coverage; the generic marker sweep has no unreviewed candidates
  *   3. stripper ↔ dispatch ↔ test wiring (no orphan strippers)
  *   4. fixture layout (hardened/ + clean/ where promised)
  *   5. harness tooling present and version-consistent
@@ -33,6 +35,12 @@ import {
 } from "../src/signatures.js";
 import { buildTestWasmWithXorMaskPack, recoverXorMaskedPacks, stripWasm } from "../src/strippers/wasm.js";
 import { stripNative } from "../src/strippers/native.js";
+import {
+  formatCoverageGaps,
+  UNBLA_FORMAT_COVERAGE,
+  genericMarkerSweep,
+  loadMarkerReview,
+} from "./coverage-matrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -86,7 +94,7 @@ const MATRIX = {
   "dotnet-managed": { status: "stripped", unbla: "src/strippers/native.js", note: "appended NUL-separated metadata section truncated byte-exact; IL never rewritten (shield is purely additive)" },
   "electron-fuses": { status: "report-only", unbla: "src/strippers/binary.js", note: "fuse flips are transformative" },
   "go-flutter-exhaustion": { status: "report-only", unbla: "src/strippers/binary.js", note: "Go binary exhaustion is transformative" },
-  "mobile-game": { status: "stripped", unbla: "src/strippers/dex.js", note: "appended decoy trailer truncated byte-exactly when the trailing region validates as BLA's decoy frame (recognizer-parity thresholds); internal layers stay residual" },
+  "mobile-game": { status: "stripped", unbla: "src/strippers/dex.js", note: "DEX: appended decoy trailer truncated byte-exactly when the trailing region validates as BLA's decoy frame (recognizer-parity thresholds); internal layers stay residual. IL2CPP side (global-metadata.dat): trailer truncated byte-exactly via src/strippers/il2cpp.js (Tarpit_0 anchor + decoy-frame validation)" },
   native: { status: "stripped", unbla: "src/strippers/native.js", note: "appended .enclave segment/section + EOF trailer removed byte-exactly (unsigned ELF/PE/Mach-O); signed binaries stay report-only" },
   // --- passthrough (detection only) ---
   "android-manifest": { status: "passthrough", unbla: null, note: "counter-manifest artifacts; no layer on user files" },
@@ -205,6 +213,44 @@ console.log("\n[2] format matrix");
     if (!testText.includes(modName)) wireBad.push(`${k}: ${modName} not referenced by tests`);
   }
   rail("stripped formats wired: module + dispatch + test", wireBad.length === 0, wireBad.slice(0, 4).join("; "));
+
+  // --- format coverage net (coverage-matrix.mjs) ---
+  // The file-granularity matrix above cannot see a shield file that covers
+  // TWO formats with different coverage (mobile-game.ts = DEX + IL2CPP).
+  // BLA's canonical ArtifactFormat union must be fully mapped in
+  // UNBLA_FORMAT_COVERAGE: new BLA formats fail here until mapped.
+  const fmtGaps = formatCoverageGaps(blaSrc);
+  if (fmtGaps.available) {
+    rail("every BLA ArtifactFormat mapped in format coverage", fmtGaps.unmapped.length === 0, `unmapped: ${fmtGaps.unmapped.join(", ")}`);
+    rail("format coverage has no stale entries", fmtGaps.stale.length === 0, `stale: ${fmtGaps.stale.join(", ")}`);
+    let covBad = [];
+    for (const [fmt, v] of Object.entries(UNBLA_FORMAT_COVERAGE)) {
+      if (!["stripped", "report-only", "passthrough", "n/a"].includes(v.status)) covBad.push(`${fmt}: bad status ${v.status}`);
+      if (!v.note) covBad.push(`${fmt}: no note`);
+      if (v.status === "stripped" && !v.unbla) covBad.push(`${fmt}: stripped without stripper`);
+      if (v.status === "stripped" && !existsSync(join(repoRoot, v.unbla))) covBad.push(`${fmt}: ${v.unbla} missing`);
+    }
+    rail("format coverage statuses + notes + modules consistent", covBad.length === 0, covBad.slice(0, 3).join("; "));
+  } else {
+    rail("BLA source available for format coverage check", false, `no ArtifactFormat union under ${blaSrc} (set BLA_SRC)`);
+  }
+
+  // --- generic marker net (coverage-matrix.mjs) ---
+  // The fixed-pattern scanner in sync-signatures only sees markers unbla
+  // already knows. This net sweeps marker-like literals out of BLA's whole
+  // protection layer; anything unknown must be reviewed into
+  // harness/marker-review.json (or added as a signature) — no more
+  // "0 new, 0 gone" blindness to genuinely new marker vocabulary.
+  const sweep = await genericMarkerSweep(blaSrc);
+  if (sweep.available) {
+    const review = loadMarkerReview();
+    rail("marker-review.json parses", !review.broken, "harness/marker-review.json unreadable");
+    const unreviewed = sweep.fresh.filter((c) => !review.reviewed.has(c.marker));
+    rail("generic marker sweep: no unreviewed candidates", unreviewed.length === 0,
+      `unreviewed: ${unreviewed.slice(0, 5).map((c) => c.marker).join(", ")}${unreviewed.length > 5 ? ` (+${unreviewed.length - 5} more)` : ""} — add signatures or review into harness/marker-review.json`);
+  } else {
+    rail("BLA source available for marker sweep", false, `no ${join(blaSrc, "src", "shields")} (set BLA_SRC)`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -321,7 +367,7 @@ console.log("\n[4] fixtures");
 // ---------------------------------------------------------------------------
 console.log("\n[5] harness tooling");
 {
-  for (const f of ["run-harness.mjs", "gen-fixtures.mjs", "sync-signatures.mjs", "track-bla.mjs", "hardrails.mjs", "roundtrip.mjs"]) {
+  for (const f of ["run-harness.mjs", "gen-fixtures.mjs", "sync-signatures.mjs", "track-bla.mjs", "hardrails.mjs", "roundtrip.mjs", "coverage-matrix.mjs"]) {
     rail(`harness/${f} exists`, existsSync(join(here, f)));
   }
   const versionsPath = join(here, "bla-versions.json");

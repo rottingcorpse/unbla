@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.6] - 2026-12-21
+### Added
+- **IL2CPP metadata stripper** (`src/strippers/il2cpp.js`) — standalone
+  `global-metadata.dat` files now strip, not just detect: BLA's strictly
+  additive `\0Enclave.Ring0.Tarpit_<i>_<hex>:<chaff>` trailer is truncated
+  byte-exactly when the trailing region validates as BLA's decoy frame
+  (Tarpit_0-anchored start, NUL-framed strict-UTF-8 entries, section-extent
+  revalidation post-truncation). Anything that doesn't validate is copied
+  through with an honest residual — never truncated on a guess. This closes a
+  pre-existing gap: detection confirmed the shield (score 175) while strip
+  passed the file through byte-identical with zero layers removed. The archive
+  path (APK/ZIP members) now shares the same stripper as its single source of
+  truth. New fixture family `il2cpp-probe` (roundtrip 31/31).
+- **Coverage guardrails** (`harness/coverage-matrix.mjs`) — after the 3.10.16
+  cycle exposed that the fixed-pattern marker scan could only see markers
+  unbla already knew, the BLA update cycle now diffs two coverage nets that
+  cannot be blind to new surface:
+  - *format net* — BLA's canonical `ArtifactFormat` union (parsed from
+    `src/core/types.ts`) vs `UNBLA_FORMAT_COVERAGE`; any new BLA format fails
+    hardrails until mapped to a stripper or an honest report-only/passthrough/
+    n-a entry. Verified on 3.10.18: all 28 formats mapped, none stale.
+  - *marker net* — generic sweep of marker-like string literals across BLA's
+    whole protection layer (`src/shields/**` + engine protector/harden) vs
+    unbla's entire vocabulary. The 3.10.18 sweep surfaced 141 candidates the
+    old scanner never saw; every one is reviewed in
+    `harness/marker-review.json` with a reason grounded in real hardened
+    output (embedded vs internal, fixture-probed). New unreviewed candidates
+    fail hardrails and `track-bla`.
+  - `track-bla` and `sync-signatures` report both nets; hardrails gained five
+    rails (format mapping, stale entries, status/module consistency, review
+    ledger parse, unreviewed-candidate sweep). Negative-tested: a fake BLA
+    tree with a new format + new marker makes every net scream.
+
+### Changed
+- **Re-validated for BLA 3.10.18** (PRs #801–#805 over 3.10.17: `bla doctor`
+  probes for JVM/PCAP/PTX/plist/.NET and UF2/IL2CPP — diagnostics for
+  pre-existing shields, `bla_verify_weave` strict mode, `self_seal_sibling_globs`
+  MCP parameter, browser WASM loader auto-wire). None of it adds formats or
+  marker strings: the `ArtifactFormat` union is byte-identical to 3.10.16's
+  and sidecar/gate token counts are unchanged. Fixed-pattern `sync-signatures`
+  reports NEW(0)/GONE(0) (30 markers known); roundtrip 31/31 on our own
+  originals against the 3.10.18 CLI. Harness 180/180 (30 families), unit
+  tests 336/336, deep gate 58/58 rails.
+
 ## [0.15.5] - 2026-12-19
 ### Changed
 - **Re-validated for BLA 3.10.16** (PR batch #778–#796 over 3.10.15: setup
@@ -1209,7 +1253,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.5...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.6...HEAD
+[0.15.6]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.6
 [0.15.5]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.5
 [0.15.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.4
 [0.15.3]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.3

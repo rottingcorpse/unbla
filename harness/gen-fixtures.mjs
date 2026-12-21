@@ -382,6 +382,36 @@ function buildCleanDex() {
 }
 
 // ---------------------------------------------------------------------------
+// 5a-il2cpp. Unity IL2CPP global-metadata.dat — BLA's mobile-game shield
+//     appends a decoy trailer (strictly additive: the container is copied
+//     through byte-exact, no header field rewritten). The body carries NUL
+//     runs so the fixture proves trailer boundaries come from decoy-frame
+//     validation, not from the first NUL byte.
+// ---------------------------------------------------------------------------
+{
+  const name = "il2cpp-probe";
+  const dir = freshFixture(name);
+  const clean = join(dir, "clean");
+  mkdirSync(clean, { recursive: true });
+  const hdr = Buffer.alloc(256);
+  hdr.writeUInt32LE(0xfab11baf, 0); // Unity IL2CPP metadata magic
+  hdr.writeUInt32LE(29, 4); // metadata version v29; section pairs stay zeroed
+  const body = Buffer.concat([
+    Buffer.from("unbla-il2cpp-probe-stringpool\0", "utf8"),
+    Buffer.alloc(64, 0), // NUL run — trailer must not bind here
+    Buffer.from("class-table-fake-entry\0", "utf8"),
+    Buffer.alloc(128, 0x5a),
+  ]);
+  writeFileSync(join(clean, "global-metadata.dat"), Buffer.concat([hdr, body]));
+  const work = join(dir, ".work");
+  mkdirSync(work, { recursive: true });
+  cpSync(join(clean, "global-metadata.dat"), join(work, "global-metadata.dat"));
+  harden(work, "unbla-il2cpp-seed-1", join(dir, "hardened"));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`✓ ${name}`);
+}
+
+// ---------------------------------------------------------------------------
 // 5b. native-pe — Windows PE executable (zig cc); BLA appends a mapped
 //     `.enclave` section into the zero header padding at EOF.
 // ---------------------------------------------------------------------------

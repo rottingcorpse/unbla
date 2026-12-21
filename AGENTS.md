@@ -59,19 +59,38 @@ When BLA ships new versions or merged PRs change its behaviour:
 1. `npm run track-bla` — compares the registry version and the marker/format
    surface against `VALIDATED_FOR` in `src/signatures.js`; writes the task
    list to `harness/bla-update-tasks.{json,md}`. Exit 1 = action required.
+   It now also diffs two coverage nets that the fixed-pattern marker scan
+   cannot see (added after the 3.10.16 cycle nearly shipped a blind spot):
+   - **format net** — BLA's canonical `ArtifactFormat` union vs
+     `UNBLA_FORMAT_COVERAGE` in `harness/coverage-matrix.mjs`. Any new BLA
+     format fails until mapped to a stripper or an honest
+     report-only/passthrough/n-a entry.
+   - **marker net** — a generic sweep of marker-like string literals across
+     BLA's whole protection layer (`src/shields/**` + engine
+     protector/harden) vs unbla's entire vocabulary. Unknown candidates must
+     be reviewed into `harness/marker-review.json` (with a reason grounded in
+     real BLA output) or added as signatures. "0 new, 0 gone" from the
+     fixed-list scan alone is NOT proof of coverage.
 2. Update the checkout: `git -C ../bla-src pull && npm ci && npm run build`.
-3. `node harness/sync-signatures.mjs --bla-src ../bla-src` — review NEW/GONE
-   markers; add signatures for genuinely new protection markers (review each:
-   decoy names, carrier markers, honey tables).
-4. `npm run roundtrip` — protect→unprotect on our own freshly authored
+3. `node harness/coverage-matrix.mjs --bla-src ../bla-src` — the standalone
+   audit of both nets; exit 1 = gaps. Work the task list from step 1.
+4. `node harness/sync-signatures.mjs --bla-src ../bla-src` — review NEW/GONE
+   markers and the GENERIC SWEEP section; add signatures for genuinely new
+   protection markers (review each: decoy names, carrier markers, honey
+   tables). Ground every decision in real hardened output, never guesses.
+5. `npm run roundtrip` — protect→unprotect on our own freshly authored
    originals for every format. Pay special attention to the formats `track-bla`
    lists as changed since the last validated version; any output that differs
    from our original must be either fully recovered or honestly reported as a
    residual (and additive layers must come back byte-exact).
-5. Regenerate fixtures, re-run all gates, then set
+6. Regenerate fixtures, re-run all gates, then set
    `VALIDATED_FOR.blaVersion` in `src/signatures.js` to the re-validated
-   version. Behaviour drift that needs no code change still gets pinned with
-   tests ground-truthed against a real BLA run.
+   version. **After bumping it, run `npm run track-bla` once before the deep
+   gate** — hardrails rail [5] checks `harness/bla-versions.json` for
+   consistency with `VALIDATED_FOR`, and the deep gate's own track-bla step
+   runs after that rail, so a stale tracking file fails the gate even though
+   the gate itself would fix it. Behaviour drift that needs no code change
+   still gets pinned with tests ground-truthed against a real BLA run.
 
 ## Standard release cycle
 

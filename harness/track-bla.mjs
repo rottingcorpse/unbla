@@ -22,6 +22,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { VALIDATED_FOR } from "../src/signatures.js";
+import { formatCoverageGaps, genericMarkerSweep, loadMarkerReview } from "./coverage-matrix.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -140,6 +141,18 @@ const drift = markerDrift();
 const fmt = formatDrift();
 const changed = formatChanges(validated);
 
+// Coverage nets (coverage-matrix.mjs): BLA's canonical ArtifactFormat union
+// vs unbla's per-format coverage contract, and a generic sweep of marker-like
+// literals in BLA's protection layer vs unbla's whole vocabulary. These catch
+// what the fixed-pattern scanner cannot: genuinely NEW formats/shields and
+// NEW marker vocabulary.
+const fmtCov = formatCoverageGaps(blaSrc);
+const sweep = await genericMarkerSweep(blaSrc);
+const review = loadMarkerReview();
+const unreviewedMarkers = sweep.available
+  ? sweep.fresh.filter((c) => !review.reviewed.has(c.marker))
+  : [];
+
 const tasks = [];
 if (behind) {
   tasks.push({
@@ -175,6 +188,24 @@ if (fmt.available && fmt.unknown.length) {
     files: ["src/strip.js", "harness/hardrails.mjs"],
   });
 }
+if (fmtCov.available && fmtCov.unmapped.length) {
+  tasks.push({
+    id: "map-new-bla-formats",
+    priority: 1,
+    action: "BLA's ArtifactFormat union has formats unbla's coverage contract does not map. Add a stripper (or an honest report-only/passthrough/n-a entry) to UNBLA_FORMAT_COVERAGE in harness/coverage-matrix.mjs, plus dispatch + fixture + roundtrip family where strippable.",
+    formats: fmtCov.unmapped,
+    files: ["harness/coverage-matrix.mjs", "src/formats.js", "src/strip.js"],
+  });
+}
+if (unreviewedMarkers.length) {
+  tasks.push({
+    id: "review-new-marker-candidates",
+    priority: 1,
+    action: "The generic marker sweep found marker-like literals in BLA's protection layer that unbla neither carries as signatures nor has reviewed. Review each against real BLA output: add signatures for stable embedded markers, or record the decision in harness/marker-review.json.",
+    markers: unreviewedMarkers.map((c) => `${c.marker} [${c.label}] (${c.file})`),
+    files: ["src/signatures.js", "harness/marker-review.json"],
+  });
+}
 if (changed && changed.files.length) {
   tasks.push({
     id: "roundtrip-changed-formats",
@@ -207,6 +238,8 @@ const state = {
   lastCheckedAt: new Date().toISOString(),
   markerDrift: drift.available ? { new: drift.new.length, gone: drift.gone.length } : null,
   formatDrift: fmt.available ? { unknown: fmt.unknown.length } : null,
+  formatCoverage: fmtCov.available ? { formats: fmtCov.formats.length, unmapped: fmtCov.unmapped.length, stale: fmtCov.stale.length } : null,
+  markerSweep: sweep.available ? { fresh: sweep.fresh.length, unreviewed: unreviewedMarkers.length } : null,
   formatChanges: changed ? { formats: changed.formats, files: changed.files.length } : null,
 };
 writeFileSync(VERSIONS_PATH, JSON.stringify(state, null, 2) + "\n");
@@ -221,6 +254,8 @@ const md = [
   `- behind: **${behind ? "YES — update required" : "no"}**`,
   `- marker drift: ${drift.available ? `${drift.new.length} new / ${drift.gone.length} gone` : "unavailable (no BLA source)"}`,
   `- format drift: ${fmt.available ? (fmt.unknown.length ? fmt.unknown.join(", ") : "none") : "unavailable"}`,
+  `- format coverage: ${fmtCov.available ? (fmtCov.unmapped.length || fmtCov.stale.length ? `UNMAPPED: ${fmtCov.unmapped.join(", ")}${fmtCov.stale.length ? `; stale: ${fmtCov.stale.join(", ")}` : ""}` : `all ${fmtCov.formats.length} BLA formats mapped`) : "unavailable"}`,
+  `- marker sweep: ${sweep.available ? (unreviewedMarkers.length ? `${unreviewedMarkers.length} UNREVIEWED candidate(s) of ${sweep.fresh.length} unknown` : `clean (${sweep.fresh.length} unknown, all reviewed)`) : "unavailable"}`,
   `- format changes since ${validated}: ${changed ? (changed.files.length ? (changed.formats.length ? changed.formats.join(", ") : `${changed.files.length} file(s)`) : "none") : "unavailable"}`,
   "",
   "## Tasks",
@@ -240,8 +275,14 @@ console.log(`latest bla-agents: ${latest}${reg.ok ? "" : ` (registry: ${reg.reas
 console.log(`validated for:     ${validated}${behind ? "  ← BEHIND" : ""}`);
 console.log(`marker drift:      ${drift.available ? `${drift.new.length} new, ${drift.gone.length} gone` : "n/a"}`);
 console.log(`format drift:      ${fmt.available ? (fmt.unknown.length ? fmt.unknown.join(", ") : "none") : "n/a"}`);
+console.log(`format coverage:   ${fmtCov.available ? (fmtCov.unmapped.length ? `UNMAPPED: ${fmtCov.unmapped.join(", ")}` : `all ${fmtCov.formats.length} mapped`) : "n/a"}`);
+console.log(`marker sweep:      ${sweep.available ? (unreviewedMarkers.length ? `${unreviewedMarkers.length} UNREVIEWED` : "clean") : "n/a"}`);
 console.log(`format changes:    ${changed ? (changed.files.length ? (changed.formats.join(", ") || `${changed.files.length} file(s)`) : "none") : "n/a"}`);
 console.log(`tasks:             ${tasks.length} (written to harness/bla-update-tasks.{json,md})`);
 
-const requireAction = behind || (drift.available && (drift.new.length > 0 || drift.gone.length > 0)) || (fmt.available && fmt.unknown.length > 0);
+const requireAction = behind
+  || (drift.available && (drift.new.length > 0 || drift.gone.length > 0))
+  || (fmt.available && fmt.unknown.length > 0)
+  || (fmtCov.available && (fmtCov.unmapped.length > 0 || fmtCov.stale.length > 0))
+  || unreviewedMarkers.length > 0;
 process.exit(requireAction ? 1 : 0);

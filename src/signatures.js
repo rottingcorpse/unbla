@@ -25,9 +25,9 @@ export const SIGNATURE_SCHEMA_VERSION = 1;
 // BLA versions this DB has been validated against. The harness keeps this in
 // sync; a detection run warns if it sees a newer BLA version than `validatedFor`.
 export const VALIDATED_FOR = {
-  blaVersion: "3.10.16",
+  blaVersion: "3.10.18",
   repo: "https://github.com/qybaihe/bla",
-  syncedAt: "2026-12-19",
+  syncedAt: "2026-12-21",
 };
 
 /** File / directory level markers (checked against paths, not content). */
@@ -216,6 +216,12 @@ export const CONTENT_SIGNATURES = [
   // the protector must be able to find its own work, so this anchor is the
   // durable detection floor for trailer-only DEX shields.
   { id: "fmt.dex-enclave-decoy-anchor", weight: 6, kind: "string", value: "Lcom/enclave/sgx/TeeAttestationBridge;", cat: "format:dex", note: "BLA DEX trailer decoy anchor (BLA's own inspector keys on it)" },
+  // ---- format: IL2CPP (Unity global-metadata.dat) ----
+  // BLA's mobile-game shield appends `Enclave.Ring0.Tarpit_<i>_<prng.hex(8)>:<chaff>`
+  // decoy literals after the container. The stem+shape is the detection floor
+  // for the trailer; stripIl2cppTrailer keys on the same family (recognizer
+  // parity — the protector must be able to find its own work).
+  { id: "fmt.il2cpp-tarpit-literal", weight: 6, kind: "regex", value: "Enclave\\.Ring0\\.Tarpit_\\d+_[0-9a-f]{8}:", cat: "format:il2cpp", note: "BLA IL2CPP trailer decoy literal (Enclave.Ring0.Tarpit_ family)" },
   // ---- format: ZIP / APK container (archive.ts). Decoy ENTRY NAMES are
   // plaintext in the local/central headers even when entry data is deflated,
   // so name signatures are the detection floor for archive shields. ----
