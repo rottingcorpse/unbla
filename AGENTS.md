@@ -78,12 +78,29 @@ When BLA ships new versions or merged PRs change its behaviour:
    markers and the GENERIC SWEEP section; add signatures for genuinely new
    protection markers (review each: decoy names, carrier markers, honey
    tables). Ground every decision in real hardened output, never guesses.
+   When an upstream release **retires** a marker (e.g. 3.15 de-fingerprinted
+   fixed markers across evm/beam/pcap/wasm/gguf/safetensors/native), keep the
+   signature for pre-release artifacts, mark it `legacy: true` and update its
+   note — sync-signatures then lists it under RETIRED instead of GONE. Add
+   a structural recognizer (detect.js / the stripper) mirroring BLA's own
+   `inspect*()` recognizer next to the marker so detection/stripping never
+   depends on the fixed string again.
 5. `npm run roundtrip` — protect→unprotect on our own freshly authored
    originals for every format. Pay special attention to the formats `track-bla`
    lists as changed since the last validated version; any output that differs
    from our original must be either fully recovered or honestly reported as a
    residual (and additive layers must come back byte-exact).
-6. Regenerate fixtures, re-run all gates, then set
+6. **Probe non-baseline artifacts too** — our fixtures are our own authored
+   inputs; a BLA change can break only real-world artifacts (3.15's WASM token
+   gap on Rust-compiled modules and the DCE dangling-helper bug in an HTML
+   browser-seal bundle were both caught this way). Run independent system
+   artifacts through harden → strip → compare (system ELF binary + shared
+   library, fresh mingw PE run under wine, zig Mach-O, a real SQLite DB
+   exported to DELETE mode, stdlib Python + PYC, a real JS library, real
+   WASM, a compiled JVM class / BEAM module / EVM contract). Also check the
+   reverse: clean independent artifacts must detect `clean` and strip to
+   byte-identical no-ops.
+7. Regenerate fixtures, re-run all gates, then set
    `VALIDATED_FOR.blaVersion` in `src/signatures.js` to the re-validated
    version. **After bumping it, run `npm run track-bla` once before the deep
    gate** — hardrails rail [5] checks `harness/bla-versions.json` for

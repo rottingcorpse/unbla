@@ -25,9 +25,9 @@ export const SIGNATURE_SCHEMA_VERSION = 1;
 // BLA versions this DB has been validated against. The harness keeps this in
 // sync; a detection run warns if it sees a newer BLA version than `validatedFor`.
 export const VALIDATED_FOR = {
-  blaVersion: "3.10.18",
+  blaVersion: "3.15.0",
   repo: "https://github.com/qybaihe/bla",
-  syncedAt: "2026-12-21",
+  syncedAt: "2026-12-28",
 };
 
 /** File / directory level markers (checked against paths, not content). */
@@ -120,7 +120,7 @@ export const CONTENT_SIGNATURES = [
 
   // ---- seal / sidecar schemas ----
   { id: "seal.sealed_payload", weight: 5, kind: "string", value: "sealed_payload", cat: "seal", note: "BLA sealed payload field" },
-  { id: "seal.enclave_topology_seal", weight: 6, kind: "string", value: "enclave_topology_seal", cat: "seal", note: "BLA enclave topology seal" },
+  { id: "seal.enclave_topology_seal", weight: 6, kind: "string", value: "enclave_topology_seal", cat: "seal", legacy: true, note: "BLA enclave topology seal (legacy: retired in 3.15 — safetensors now uses a seed-derived deep JSON nesting key)" },
   { id: "seal.plaintext-seal-sidecar", weight: 6, kind: "string", value: "plaintext-seal-sidecar", cat: "seal", note: "BLA plaintext seal sidecar" },
   { id: "seal.keySha256+flagSha256", weight: 4, kind: "regex", value: "keySha256[\\s\\S]{0,200}flagSha256", cat: "seal", note: "BLA crackme seal digest pair" },
 
@@ -169,10 +169,10 @@ export const CONTENT_SIGNATURES = [
   { id: "id.bla-string-stub-s", weight: 5, kind: "regex", value: "\\bvar\\s+_blaS\\s*=", cat: "runtime", note: "BLA string-encryption decoder alias (_blaS)" },
   { id: "id.bla-string-stub-t", weight: 5, kind: "regex", value: "\\bvar\\s+_blaT\\s*=", cat: "runtime", note: "BLA string-encryption table alias (_blaT)" },
   // ---- format: EVM bytecode (Solidity metadata trailer) ----
-  { id: "fmt.evm-shield", weight: 7, kind: "string", value: "[BLA-EVM-SHIELD]", cat: "format:evm", note: "BLA EVM shield marker in metadata trailer" },
-  { id: "fmt.evm-canary-field", weight: 6, kind: "string", value: "bla_evm_canary", cat: "format:evm", note: "BLA EVM canary metadata field" },
+  { id: "fmt.evm-shield", weight: 7, kind: "string", value: "[BLA-EVM-SHIELD]", cat: "format:evm", legacy: true, note: "BLA EVM shield marker in metadata trailer (legacy: retired in 3.15 — structural CBOR composition recognized instead)" },
+  { id: "fmt.evm-canary-field", weight: 6, kind: "string", value: "bla_evm_canary", cat: "format:evm", legacy: true, note: "BLA EVM canary metadata field (legacy: retired in 3.15 — seed-derived numbered metadata fields)" },
   // ---- format: GPU PTX ----
-  { id: "fmt.ptx-shield", weight: 7, kind: "string", value: "BLA-PTX-SHIELD", cat: "format:ptx", note: "BLA PTX shield marker (legacy builds)" },
+  { id: "fmt.ptx-shield", weight: 7, kind: "string", value: "BLA-PTX-SHIELD", cat: "format:ptx", legacy: true, note: "BLA PTX shield banner (legacy pre-3.15; 3.15 uses seed-derived pass banners)" },
   { id: "fmt.ptx-tarpit-kernel", weight: 7, kind: "regex", value: "\\bbla_tarpit_kernel_\\d+_[0-9a-f]{4,16}\\b", cat: "format:ptx", note: "BLA PTX tarpit kernel entry (legacy builds)" },
   { id: "fmt.ptx-decoy-kernel-shape", weight: 7, kind: "regex", value: "\\.visible\\s+\\.entry\\s+([A-Za-z_$%][A-Za-z0-9_$%]*)\\s*\\(\\.param\\s+\\.u64\\s+\\1_param_0\\)", cat: "format:ptx", note: "BLA PTX structural decoy kernel (seed-independent)" },
   // ---- format: Apple plist ----
@@ -198,14 +198,14 @@ export const CONTENT_SIGNATURES = [
   { id: "chaff.native-dispatch-table-note", weight: 6, kind: "string", value: "NATIVE_DISPATCH_TABLE_NOTE", cat: "deception", note: "BLA chaff native dispatch table note" },
   { id: "chaff.enclave-internal-url", weight: 5, kind: "string", value: "enclave.internal/", cat: "deception", note: "BLA fake internal TEE hostname (canary URLs, Go buildinfo)" },
   // ---- format: BEAM ----
-  { id: "fmt.beam-canary", weight: 7, kind: "string", value: "bla_beam_canary", cat: "format:beam", note: "BLA BEAM canary atom" },
-  { id: "fmt.beam-shield-marker", weight: 7, kind: "string", value: "[BLA-BEAM-SHIELD]", cat: "format:beam", note: "BLA BEAM decoy chunk marker" },
+  { id: "fmt.beam-canary", weight: 7, kind: "string", value: "bla_beam_canary", cat: "format:beam", legacy: true, note: "BLA BEAM canary atom (legacy: retired in 3.15 — seed-derived atoms/vendor chunks)" },
+  { id: "fmt.beam-shield-marker", weight: 7, kind: "string", value: "[BLA-BEAM-SHIELD]", cat: "format:beam", legacy: true, note: "BLA BEAM decoy chunk marker (legacy: retired in 3.15 — structural vendor chunks + atom floor)" },
   { id: "fmt.beam-tarpit-atom", weight: 6, kind: "regex", value: "\\bbla_tarpit_atom_\\d+_[0-9a-f]{4}\\b", cat: "format:beam", note: "BLA BEAM tarpit atom (atom-table flood)" },
   // ---- format: UF2 firmware ----
   { id: "fmt.uf2-shield-marker", weight: 7, kind: "string", value: "[BLA-UF2-SHIELD]", cat: "format:uf2", note: "BLA UF2 not-main-flash decoy block marker" },
   // ---- format: libpcap capture ----
-  { id: "fmt.pcap-shield-marker", weight: 7, kind: "string", value: "[BLA-PCAP-SHIELD]", cat: "format:pcap", note: "BLA pcap decoy packet marker" },
-  { id: "fmt.pcap-user-agent", weight: 5, kind: "string", value: "BLA-PCAP-Shield/1.0", cat: "format:pcap", note: "BLA pcap decoy HTTP user-agent" },
+  { id: "fmt.pcap-shield-marker", weight: 7, kind: "string", value: "[BLA-PCAP-SHIELD]", cat: "format:pcap", legacy: true, note: "BLA pcap decoy packet marker (legacy: retired in 3.15 — structural HTTP/DNS decoy shapes)" },
+  { id: "fmt.pcap-user-agent", weight: 5, kind: "string", value: "BLA-PCAP-Shield/1.0", cat: "format:pcap", legacy: true, note: "BLA pcap decoy HTTP user-agent (legacy: retired in 3.15 — structural decoy frames)" },
   // ---- format: DEX / Android ----
   { id: "fmt.dex-xref", weight: 7, kind: "string", value: "BLA-DEX-XREF-V1", cat: "format:dex", note: "BLA DEX xref counter marker" },
   { id: "fmt.dex-canary-field", weight: 6, kind: "string", value: "@bool/bla_canary_", cat: "format:dex", note: "BLA DEX canary field annotation" },
@@ -233,7 +233,7 @@ export const CONTENT_SIGNATURES = [
   { id: "fmt.zip-decoy-manifest", weight: 4, kind: "regex", value: "assets/bla-shield/AndroidManifest(?:-decoy)?\\.xml", cat: "format:zip", note: "BLA archive shield decoy AndroidManifest entries (unsigned APK)" },
   { id: "fmt.sqlite-sidecar-view", weight: 6, kind: "string", value: "bla.sidecar.v1", cat: "format:sqlite", note: "BLA SQLite sidecar note view column" },
   // ---- format: WASM (seed-derived custom-section naming, wasm.ts) ----
-  { id: "fmt.wasm-shield-schema", weight: 7, kind: "string", value: "bla-wasm-enclave-shield/v1", cat: "format:wasm", note: "BLA WASM enclave shield manifest schema" },
+  { id: "fmt.wasm-shield-schema", weight: 7, kind: "string", value: "bla-wasm-enclave-shield/v1", cat: "format:wasm", legacy: true, note: "BLA WASM enclave shield manifest schema (legacy: retired in 3.15 — seed-derived schema ids)" },
   { id: "fmt.wasm-section-names", weight: 6, kind: "regex", value: "\\b(?:pkg\\.manifest|telemetry\\.lease|runtime\\.diag|symbol\\.index|abi\\.descriptor|vendor\\.attest)\\.[0-9a-f]{4}\\b", cat: "format:wasm", note: "BLA WASM seed-derived custom section naming" },
   { id: "fmt.wasm-lease-canary", weight: 6, kind: "string", value: "TELEMETRY_ATTESTATION_LEASE_METADATA", cat: "format:wasm", note: "BLA WASM canary lease classification" },
 ];

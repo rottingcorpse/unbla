@@ -25,11 +25,11 @@
     ]
   },
   "expectedSha256": {
-    "license.cjs": "8680f14ebf90bc53ba0c77749998a424beb901ffa8ce01ba55905725f17fce29",
-    "core.wasm": "a8004f73c3c52464942c0337b34320e420326270cc1bd9a87b5ebf6c69901f78",
-    "panel.html": "883239b965a06023bcac5bd728d4b2978312505c0ba303e2d2002bea77a6e8ee",
+    "license.cjs": "9a1faba9a2d2a1bf9237ad9d06020bbd257252e1bfa735242f34e7a361426cdb",
+    "core.wasm": "8549669ef2429bd5da0030184af6ab65bdb80d7c3558853ddded62d43f5b3ae8",
+    "panel.html": "1e50efb5edb762e91f1e95136b8dd5e42b1eaa716d235c71828fd287c1502e86",
     "policy.py": "c3f3f39eaba429a13db87cc90051e473fe349b1f4b2399a4fe775d09b56267bb",
-    "license.cjs#site0": "8680f14ebf90bc53ba0c77749998a424beb901ffa8ce01ba55905725f17fce29",
-    "license.cjs#site1": "8680f14ebf90bc53ba0c77749998a424beb901ffa8ce01ba55905725f17fce29"
+    "license.cjs#site0": "9a1faba9a2d2a1bf9237ad9d06020bbd257252e1bfa735242f34e7a361426cdb",
+    "license.cjs#site1": "9a1faba9a2d2a1bf9237ad9d06020bbd257252e1bfa735242f34e7a361426cdb"
   }
 }

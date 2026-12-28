@@ -1403,6 +1403,7 @@ function reachabilityDCE(source, ast) {
   // Per-candidate checks: pure init (or decoy warm-up) + no string-literal
   // dynamic reference in retained code.
   const removeIdx = [];
+  const keptIdx = [];
   const removedNames = [];
   for (const i of candidates) {
     const node = body[i];
@@ -1430,6 +1431,7 @@ function reachabilityDCE(source, ast) {
         if (!warmup) {
           if (stats.bails && stats.bails.length < 20) stats.bails.push({ names: declNames[i], reason: "impure" });
           stats.impureBail++;
+          keptIdx.push(i);
           continue;
         }
         stats.warmupRemoved = (stats.warmupRemoved || 0) + 1;
@@ -1446,12 +1448,36 @@ function reachabilityDCE(source, ast) {
     if (stringRef) {
       if (stats.bails && stats.bails.length < 20) stats.bails.push({ names: declNames[i], reason: "stringRef" });
       stats.impureBail++;
+      keptIdx.push(i);
       continue;
     }
     if (carrierEscape) stats.carriersRemoved = (stats.carriersRemoved || 0) + 1;
     removeIdx.push(i);
-    removedNames.push(...declNames[i]);
   }
+  // A kept (bailed) declaration keeps its OWN dependencies alive. Without
+  // this closure a retained binding/initializer would reference declarations
+  // the DCE still treated as dead — e.g. BLA 3.15's browser self-seal binding
+  // IIFE calling its two measure helpers (removing the helpers left dangling
+  // identifiers in the stripped output).
+  if (keptIdx.length > 0) {
+    const extra = new Set();
+    const q = [];
+    const seedExtra = (refs) => {
+      for (const nm of refs) {
+        const idxs = nameToIdx.get(nm);
+        if (idxs) for (const j of idxs) if (!extra.has(j)) { extra.add(j); q.push(j); }
+      }
+    };
+    for (const i of keptIdx) { if (!extra.has(i)) { extra.add(i); q.push(i); } }
+    while (q.length > 0) {
+      const i = q.pop();
+      seedExtra(collectRefs(body[i]));
+    }
+    for (let k = removeIdx.length - 1; k >= 0; k--) {
+      if (extra.has(removeIdx[k])) removeIdx.splice(k, 1);
+    }
+  }
+  for (const i of removeIdx) removedNames.push(...declNames[i]);
   stats.removed = removeIdx.length;
 
   if (removeIdx.length === 0) return { text: source, stats, removedNames };

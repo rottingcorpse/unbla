@@ -290,6 +290,18 @@ function buildHtmlPanel(dir) {
     `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>rt panel</title></head>\n<body><div id="out">ready</div>\n<script>\n'use strict';\nvar PANEL_URL = "https://rt-html.example.test/p";\nvar PANEL_KEY = "rt-html-token-5521";\ndocument.getElementById("out").textContent = PANEL_URL + PANEL_KEY;\n</script>\n</body></html>\n`,
   );
 }
+function buildBrowserSeal(dir) {
+  // Browser bundle (JS referenced from HTML, uses browser globals) so BLA's
+  // opt-in --browser-self-seal binding is installed (3.15+).
+  writeFileSync(
+    join(dir, "index.html"),
+    `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>rt browser seal</title><script src="app.js"></script></head><body></body></html>\n`,
+  );
+  writeFileSync(
+    join(dir, "app.js"),
+    `'use strict';\nfunction add(a, b) { return a + b; }\nfunction tag() { return "rt-browser-seal"; }\nvar out = tag() + ":" + add(20, 22);\nwindow.__probe = out;\ndocument.title = out;\n`,
+  );
+}
 function buildPython(dir) {
   writeFileSync(
     join(dir, "policy.py"),
@@ -411,6 +423,39 @@ function buildSourcemap(dir) {
   writeFileSync(
     join(dir, "app.js.map"),
     JSON.stringify({ version: 3, file: "app.js", sourceRoot: "", sources: ["app.js"], names: [], mappings: "AAAA;ACCA" }) + "\n",
+  );
+}
+function buildPlistElectronSkip(dir) {
+  // Electron .app bundle Info.plist pinning ElectronAsarIntegrity: BLA 3.15+
+  // leaves it byte-exact (protectionSkipped, CLI exit 2) so the ASAR-integrity
+  // table and bundle code signature stay intact. unbla must report it clean
+  // and strip nothing.
+  mkdirSync(join(dir, "Probe.app", "Contents"), { recursive: true });
+  writeFileSync(
+    join(dir, "Probe.app", "Contents", "Info.plist"),
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      '<plist version="1.0">',
+      "<dict>",
+      "  <key>CFBundleIdentifier</key>",
+      "  <string>com.roundtrip.probe</string>",
+      "  <key>CFBundleExecutable</key>",
+      "  <string>Probe</string>",
+      "  <key>ElectronAsarIntegrity</key>",
+      "  <dict>",
+      "    <key>Resources/app.asar</key>",
+      "    <dict>",
+      "      <key>algorithm</key>",
+      "      <string>SHA256</string>",
+      "      <key>hash</key>",
+      "      <string>0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef</string>",
+      "    </dict>",
+      "  </dict>",
+      "</dict>",
+      "</plist>",
+      "",
+    ].join("\n"),
   );
 }
 function buildPlist(dir) {
@@ -914,6 +959,25 @@ const FAMILIES = [
     },
   },
   {
+    id: "js-browser-seal", format: "javascript", build: buildBrowserSeal, mode: "woven",
+    hardenArgs: ["--browser-self-seal"],
+    check: ({ originalDir, strippedDir }) => {
+      const probe = (d) => {
+        const runner = join(workRoot, `browser-seal-probe-${createHash("sha256").update(d).digest("hex").slice(0, 12)}.js`);
+        writeFileSync(
+          runner,
+          "global.window = {};\nglobal.document = { title: '', head: { textContent: '' } };\nrequire(process.argv[2]);\nconsole.log(global.window.__probe, global.document.title);\n",
+        );
+        return runTool(process.execPath, [runner, join(d, "app.js")]);
+      };
+      const a = probe(originalDir);
+      const b = probe(strippedDir);
+      if (a.status !== 0 || b.status !== 0) return { ok: false, detail: `browser-seal app failed: ${String(b.stderr || b.error || "unknown").slice(0, 160)}` };
+      if (a.stdout !== b.stdout) return { ok: false, detail: `browser-seal output differs: ${JSON.stringify(a.stdout)} vs ${JSON.stringify(b.stdout)}` };
+      return { ok: true, detail: `browser-self-seal output identical (${b.stdout.trim()})` };
+    },
+  },
+  {
     id: "python-probe", format: "python", build: buildPython, mode: "bytes",
     check: null,
   },
@@ -1069,6 +1133,14 @@ const FAMILIES = [
     // (protectionSkipped, CLI exit 2). unbla must report it clean and strip
     // nothing — no false positive, no corruption. Pure Node fixture.
     id: "dotnet-signed-skip", format: "dotnet", build: buildDotnetSignedSkip, mode: "bytes", expectSkip: true,
+    check: null,
+  },
+  {
+    // BLA 3.15+: an Electron .app Info.plist carrying ElectronAsarIntegrity is
+    // left byte-exact (protectionSkipped, CLI exit 2) to preserve the ASAR
+    // integrity contract / code signature. unbla must report it clean and strip
+    // nothing — same honest skip contract as the signed .NET family.
+    id: "plist-electron-skip", format: "plist", build: buildPlistElectronSkip, mode: "bytes", expectSkip: true,
     check: null,
   },
   {

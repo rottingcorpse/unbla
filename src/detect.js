@@ -21,6 +21,7 @@
 import { readFileSync } from "node:fs";
 import { detectFormat, isTextFormat } from "./formats.js";
 import { walkTarget } from "./walk.js";
+import { inspectBeamStructure } from "./strippers/beam.js";
 import {
   FILE_MARKERS,
   CONTENT_SIGNATURES,
@@ -95,6 +96,57 @@ const VOCAB_COMPILED = CORROBORATING_VOCAB.map((v) => ({
   v,
   re: /^[A-Z]{2,4}$/.test(v) ? new RegExp(`\\b${v}\\b`) : null,
 }));
+
+// Minimal definite-length CBOR reader for the Solidity metadata map trailer
+// (uint/bytes/text/array/map/simple). Returns null on unsupported encodings.
+function readTrailerCbor(data, pos, depth) {
+  if (depth > 32 || pos >= data.length) return null;
+  const b = data[pos++];
+  const major = b >> 5;
+  const ai = b & 31;
+  let len;
+  if (ai < 24) len = ai;
+  else if (ai === 24) { if (pos + 1 > data.length) return null; len = data[pos++]; }
+  else if (ai === 25) { if (pos + 2 > data.length) return null; len = data.readUInt16BE(pos); pos += 2; }
+  else if (ai === 26) { if (pos + 4 > data.length) return null; len = data.readUInt32BE(pos); pos += 4; }
+  else return null;
+  switch (major) {
+    case 0: return { value: len, next: pos };
+    case 1: return { value: -1 - len, next: pos };
+    case 2:
+      if (pos + len > data.length) return null;
+      return { value: data.subarray(pos, pos + len), next: pos + len };
+    case 3:
+      if (pos + len > data.length) return null;
+      return { value: data.toString("utf8", pos, pos + len), next: pos + len };
+    case 4: {
+      const arr = [];
+      let p = pos;
+      for (let i = 0; i < len; i++) {
+        const r = readTrailerCbor(data, p, depth + 1);
+        if (!r) return null;
+        arr.push(r.value);
+        p = r.next;
+      }
+      return { value: arr, next: p };
+    }
+    case 5: {
+      const map = new Map();
+      let p = pos;
+      for (let i = 0; i < len; i++) {
+        const k = readTrailerCbor(data, p, depth + 1);
+        if (!k) return null;
+        const v = readTrailerCbor(data, k.next, depth + 1);
+        if (!v) return null;
+        map.set(k.value, v.value);
+        p = v.next;
+      }
+      return { value: map, next: p };
+    }
+    case 7: return { value: ai === 21, next: pos };
+    default: return null;
+  }
+}
 
 function verdictFor(contentScore, structuralHits) {
   if (contentScore >= VERDICT_THRESHOLDS.medium) return "confirmed";
@@ -255,6 +307,89 @@ export function scanFile(file, opts = {}) {
         sample: null,
       });
       if (!result.categories.includes("format:ptx")) result.categories.push("format:ptx");
+    }
+  }
+
+  // --- EVM structural pass (mirrors BLA's own inspectEvmBytecode) ---
+  // BLA 3.15 retired the fixed `[BLA-EVM-SHIELD]` / `bla_evm_canary` fields:
+  // the solc CBOR metadata map now carries seed-derived `<stem>_<hex>` keys
+  // with >= 10 consecutively numbered sibling records plus a 16-hex digest
+  // field. Recognize that composition instead of the fixed markers.
+  if (fmt.format === "evm" && buf.length >= 5) {
+    const n = buf.readUInt16BE(buf.length - 2);
+    if (n > 0 && n <= buf.length - 2) {
+      const trailer = buf.subarray(buf.length - 2 - n, buf.length - 2);
+      if (trailer.length > 0 && ((trailer[0] >> 5) & 7) === 5) {
+        const parsed = readTrailerCbor(trailer, 0, 0);
+        const fields = parsed && parsed.next === trailer.length && parsed.value instanceof Map
+          ? parsed.value : null;
+        let evmComposition = false;
+        let evmRecords = 0;
+        if (fields) {
+          const solc = fields.get("solc");
+          if (Buffer.isBuffer(solc) && solc.length === 3 && solc[0] === 0x00 && solc[1] === 0x08 &&
+              solc[2] >= 0x14 && solc[2] <= 0x28) {
+            const indicesByPrefix = new Map();
+            for (const [key, value] of fields) {
+              if (typeof value !== "string") continue;
+              const m = /^([a-z][a-z0-9]{2,15})_([0-9a-f]{4,8})_(\d+)$/.exec(key);
+              if (!m) continue;
+              const prefix = `${m[1]}_${m[2]}`;
+              let list = indicesByPrefix.get(prefix);
+              if (!list) { list = []; indicesByPrefix.set(prefix, list); }
+              list.push(Number(m[3]));
+            }
+            for (const [prefix, indices] of indicesByPrefix) {
+              if (indices.length < 10) continue;
+              const digest = fields.get(prefix);
+              if (typeof digest !== "string" || !/^[0-9a-f]{16}$/.test(digest)) continue;
+              indices.sort((a, b) => a - b);
+              if (indices.every((v, i) => v === i)) {
+                evmComposition = true;
+                evmRecords = indices.length;
+                break;
+              }
+            }
+          }
+        }
+        if (evmComposition) {
+          contentScore = Math.max(contentScore, VERDICT_THRESHOLDS.medium);
+          result.matches.push({
+            id: "fmt.evm-recognizer-parity",
+            weight: VERDICT_THRESHOLDS.medium,
+            cat: "format:evm",
+            note: `BLA inspectEvmBytecode parity: seed-derived CBOR metadata composition (${evmRecords} numbered records + 16-hex digest)`,
+            sample: null,
+          });
+          if (!result.categories.includes("format:evm")) result.categories.push("format:evm");
+        }
+      }
+    }
+  }
+
+  // --- BEAM structural pass (mirrors BLA's own inspectErlangBeam) ---
+  // 3.15 retired the fixed `[BLA-BEAM-SHIELD]` / `bla_beam_canary` atoms;
+  // recognition is composition: exact FOR1/BEAM framing + atom table padded
+  // past the surplus floor + >= 4 appended non-OTP vendor chunks carrying
+  // structured record blocks.
+  if (fmt.format === "beam") {
+    const beamInfo = inspectBeamStructure(buf);
+    result.structural.beamAtoms = beamInfo.atomCount;
+    result.structural.beamVendorChunks = beamInfo.surplusVendorChunks;
+    if (
+      beamInfo.exactFraming &&
+      beamInfo.atomCount >= 48 &&
+      beamInfo.surplusVendorChunks >= 4
+    ) {
+      contentScore = Math.max(contentScore, VERDICT_THRESHOLDS.medium);
+      result.matches.push({
+        id: "fmt.beam-recognizer-parity",
+        weight: VERDICT_THRESHOLDS.medium,
+        cat: "format:beam",
+        note: `BLA inspectErlangBeam parity: ${beamInfo.atomCount} atoms + ${beamInfo.surplusVendorChunks} surplus vendor chunks`,
+        sample: null,
+      });
+      if (!result.categories.includes("format:beam")) result.categories.push("format:beam");
     }
   }
   // --- corroborating vocabulary (weight 0 alone; clusters promote) ---

@@ -7,6 +7,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-28
+### Added
+- **BLA 3.15 structural recognizers** — 3.15 retired fixed `bla_*` /
+  `[BLA-*-SHIELD]` markers across many shields and seed-derived mundane names
+  instead. Detection and stripping now key on BLA's own structural
+  composition recognizers (no fixed marker):
+  - EVM: CBOR metadata map composition (`solc` 0.8.x triple + seed-derived
+    `<stem>_<hex>` 16-hex digest key + >= 10 consecutively numbered sibling
+    records); minimal definite-length CBOR reader in `detect.js`.
+  - BEAM: exact FOR1/BEAM framing + atom table past the surplus floor (>= 48)
+    + >= 4 appended non-OTP vendor chunks carrying structured lease-record
+    blocks (`inspectBeamStructure`).
+  - WASM: structural honey `name` custom section (subsection 0 module name
+    `<stem>_<hex6>` alongside other BLA custom sections); export-rename
+    residual recognizes the new seed-derived prefixes.
+  - ASAR: amplifier decoy entries recognized structurally
+    (`batch-<n>/..._<i>.json` flat JSON body with `id === i`) instead of the
+    retired fixed path — bankrupt 48,000-entry archives strip cleanly.
+  - GGUF / safetensors: run-tag composition (numbered sibling KVs + matching
+    UINT32 array; deep JSON nesting breaker beyond depth 32) replaces
+    `bla.*` / `enclave.*` keys.
+  - Native ELF/PE: seed-derived 8-byte R-X decoy segment/section recognized by
+    64-byte island cadence (arch prologues + frame epilogue) plus the composed
+    `.dep-v0` block; PE slack-planted islands recognized structurally; legacy
+    `.enclave` names remain accepted.
+  - PTX: seed-derived pass banner (`// <stem> pass <hex6>: ...`).
+- **Browser self-seal support** (BLA 3.15 opt-in `--browser-self-seal`,
+  `sync-tostring` and `async-module`): `seal.js` pins the binding variable to
+  the intact soft-skip word (`0x40000100`) so stripped bundles keep a valid
+  seed/opaque predicates (enforcement disabling, labelled in the residual).
+  Also fixed a DCE reachability unsoundness: a retained (impure-bail)
+  declaration's referenced helpers were still treated as dead, leaving
+  dangling identifiers in BLA's injected HTML bootstrap. New roundtrip family
+  `js-browser-seal`.
+- **Electron `.app` Info.plist skip parity** (BLA 3.15 leaves an Info.plist
+  carrying `ElectronAsarIntegrity` byte-exact with `protectionSkipped`):
+  unbla reports it clean and strips nothing. New roundtrip family
+  `plist-electron-skip`; the new `electron-asar-integrity` admission helper
+  (not an ArtifactFormat) is mapped in the hardrails matrix.
+- **Non-baseline probe** (`harness/non-baseline-probe.mjs`) — optional
+  independent-artifact round-trip suite (system ELF binary + shared library,
+  fresh mingw PE run under wine, zig Mach-O, real SQLite DB, stdlib
+  Python/PYC, real plist, compiled JVM/BEAM/EVM, real JS library, real WASM)
+  plus the clean-reverse check (clean independent artifacts must detect clean
+  and strip byte-identically). 13/13 pass on this host.
+
+### Fixed
+- WASM body tokenizer now decodes `unreachable`/`nop` (0x00/0x01) and the
+  `0xfc` bulk-memory/saturating prefix. Previously any function containing one
+  made the tokenizer bail and skip bytecode-flower removal entirely — a
+  real Rust-compiled 1.97 MB WASM kept ~13 KB of flowers (464/1616 functions
+  skipped); now all 1616 functions are processed, 256 flowers removed, and the
+  stripped module is byte-identical to the original.
+- Retired 3.15 markers are kept in the DB with `legacy: true` (still detect
+  pre-3.15 artifacts); `sync-signatures` reports them under RETIRED instead of
+  GONE.
+
+### Changed
+- **Re-validated for BLA 3.15.0** (223 commits over 3.10.18; 3.11–3.15).
+  No new ArtifactFormat: the canonical union is byte-identical (28 formats);
+  format net 28/28 mapped. New surface: `electron-asar-integrity` admission
+  helper, opt-in browser self-seal, and seed-derived de-fingerprinting across
+  evm/beam/pcap/wasm/gguf/safetensors/native/asar. Marker sweep 142 reviewed
+  (1 new internal schema id); fixed-list sync-signatures NEW(0)/RETIRED(9)/
+  GONE(0). Roundtrip 33/33, harness 180/180 (30 fixture families), unit tests
+  340/340, non-baseline probe 13/13, deep gate 58/58 rails.
+
 ## [0.15.6] - 2026-12-21
 ### Added
 - **IL2CPP metadata stripper** (`src/strippers/il2cpp.js`) — standalone
@@ -1253,7 +1320,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.15.6...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.16.0
 [0.15.6]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.6
 [0.15.5]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.5
 [0.15.4]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.4

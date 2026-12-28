@@ -48,17 +48,17 @@ binding rejects any modification; reported honestly, not forced.
 
 | Format | Status | Notes |
 | --- | --- | --- |
-| JS / TS / JSX / HTML / JSON | recovered | decoys, dead code, string encryption (incl. TS/JSX), honey source maps |
+| JS / TS / JSX / HTML / JSON | recovered | decoys, dead code, string encryption (incl. TS/JSX), honey source maps; opt-in browser self-seal binding pinned to the intact parity value (enforcement disabling, labelled) |
 | Python | recovered | decoy manifests + tarpits; in-body woven calls reported as residual |
-| WASM | recovered* | custom sections + export flood; XOR-mask entitlement packs recovered keylessly; *export **renames** need BLA's rename map |
-| ASAR | recovered* | decoy entries + integrity recompute; `unpacked` entries preserved |
-| SQLite / GGUF / safetensors | recovered | honey tables, trap columns, decoy metadata |
-| EVM / PTX / BEAM | recovered | trailer + padding, tarpit kernels, decoy chunks/atoms |
-| plist (XML + binary) | recovered* | decoy keys excised; bplist00 gets pair surgery + canonical re-serialization (BLA rebuilds the container, so recovery is semantic — surviving pairs restored); *non-canonical binaries copied through |
+| WASM | recovered* | custom sections (seed-derived names + structural honey name section) + export flood + bytecode-flower blocks; XOR-mask entitlement packs recovered keylessly; *export **renames** need BLA's rename map |
+| ASAR | recovered* | decoy entries (structural amplifier batches) + integrity recompute; `unpacked` entries preserved |
+| SQLite / GGUF / safetensors | recovered | honey tables, trap columns, seed-derived decoy metadata (structural run tags + deep JSON nesting breaker) |
+| EVM / PTX / BEAM | recovered | trailer + padding, structural tarpit stub kernels, decoy chunks/atoms (seed-derived structural recognizers, no fixed markers) |
+| plist (XML + binary) | recovered* | decoy keys excised; bplist00 gets pair surgery + canonical re-serialization (BLA rebuilds the container, so recovery is semantic — surviving pairs restored); *non-canonical binaries copied through; an Electron `.app` Info.plist carrying `ElectronAsarIntegrity` is left byte-exact by BLA (protectionSkipped) — reported clean, nothing removed |
 | UF2 firmware | recovered | decoy not-main-flash blocks removed — output byte-identical to clean |
-| libpcap captures | recovered | marker + answer-flood decoy packets removed — byte-identical; pcapng copied verbatim |
+| libpcap captures | recovered | structural decoy + answer-flood packets removed — byte-identical; pcapng copied verbatim |
 | Bun standalone | recovered | BLA leaves the binary byte-exact; decoy `.bunfs-snapshot` sidecar dropped |
-| Native ELF/PE/Mach-O | recovered* | EOF trailer + mapped `.enclave` segment/section removed, headers rebuilt; *signed binaries stay report-only (re-signing needs a key) |
+| Native ELF/PE/Mach-O | recovered* | EOF trailer + mapped R-X decoy segment/section removed (3.15+ seed-derived section names recognized structurally via island cadence + `.dep-v0` composition; legacy `.enclave` still accepted), headers rebuilt; *signed binaries stay report-only (re-signing needs a key) |
 | .NET (managed PE) | recovered | appended BLA metadata section truncated byte-exact; IL never rewritten |
 | Android DEX | recovered* | appended decoy trailer truncated byte-exactly (validated against BLA's own recognizer thresholds); *internal xref/layout layers reported as residual |
 | IL2CPP metadata (`global-metadata.dat`) | recovered | appended `Enclave.Ring0.Tarpit_*` decoy trailer truncated byte-exactly (Tarpit_0-anchored frame validation; anything that doesn't validate is copied through with a residual) |
@@ -66,7 +66,7 @@ binding rejects any modification; reported honestly, not forced.
 | JVM (.class) | recovered | decoy constant-pool run + `BlaEnclaveDelegation` attribute removed — byte-identical |
 | APK / ZIP / JAR | recovered* | decoy entries excised + `.dex`/IL2CPP member trailers reversed; BLA rebuilds the archive, so recovery is semantic — surviving entries byte-identical; *non-canonical ZIPs copied through with a residual |
 | signed native | residual | report-only today — BLA's layers here are largely **additive** |
-| Sealed artifacts (self-seal, sidecar entanglement) | recovered* | integrity-gate comparisons flipped so stripped artifacts run again; *enforcement disabling (parity), not enforcement restoration |
+| Sealed artifacts (self-seal, sidecar entanglement, browser self-seal) | recovered* | integrity-gate comparisons flipped / binding pinned to the intact parity value so stripped artifacts run again; *enforcement disabling (parity), not enforcement restoration |
 
 Most report-only rows are additive in BLA's own source (it appends decoy
 structures and preserves the original bytes), so several are invertible.
@@ -91,6 +91,7 @@ npm run roundtrip        # protect→unprotect on unbla-authored originals (neve
 npm run hardrails        # structural completeness gate — run before releasing
 npm run track-bla        # check the BLA registry for new versions / changed format shields
 npm run coverage         # BLA format/marker surface vs unbla coverage (the anti-blindspot net)
+node harness/non-baseline-probe.mjs  # optional: independent host artifacts (ELF/PE/Mach-O/SQLite/…)
 ```
 
 The harness proves, per format family, that a hardened artifact strips back to

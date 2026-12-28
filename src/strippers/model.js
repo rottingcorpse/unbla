@@ -23,8 +23,44 @@ const BLA_VALUE_MARKERS = [
   "HARDWARE_TEE_SPLIT_WEIGHTS", "TELEMETRY_ATTESTATION_LEASE",
 ];
 
-function valueLooksDecoy(key, stringValue) {
+// BLA 3.15+ retired the `bla.*` / `enclave.*` metadata keys and seed-derived a
+// per-run tag (6 hex) instead. Shield composition (mirroring BLA's own
+// structural recognizers):
+//   safetensors: a run_id `<8hex>-<4hex>-<runTag>` value plus numbered sibling
+//     keys `<ns>.<stem>_<runTag>.<i>`; a deep JSON nesting-breaker extension on
+//     a tensor descriptor (depth > MODEL_MAX_JSON_NESTING = 32).
+//   GGUF: >= 4 numbered sibling STRING KVs sharing `<runTag>` plus a UINT32
+//     array KV with the same tag; `general.description` carries `(run <tag>)`.
+const MODEL_RUN_TAG_SUFFIX_RE = /_([0-9a-f]{6})(?:\.|$)/;
+const SAFETENSORS_RUN_ID_VALUE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-([0-9a-f]{6})$/;
+const SAFETENSORS_STRUCTURAL_TENSOR_KEYS = new Set(["dtype", "shape", "data_offsets"]);
+const MODEL_MAX_JSON_NESTING = 32;
+const GGUF_MIN_NUMBERED_SIBLING_KVS = 4;
+
+function jsonValueDepth(value) {
+  if (Array.isArray(value)) {
+    let deepest = 0;
+    for (const item of value) deepest = Math.max(deepest, jsonValueDepth(item));
+    return 1 + deepest;
+  }
+  if (value && typeof value === "object") {
+    let deepest = 0;
+    for (const child of Object.values(value)) deepest = Math.max(deepest, jsonValueDepth(child));
+    return 1 + deepest;
+  }
+  return 0;
+}
+
+function valueLooksDecoy(key, stringValue, runTags) {
   if (BLA_KEY_RE.test(key)) return true;
+  if (runTags) {
+    for (const tag of runTags) {
+      if (key.includes(`_${tag}`)) return true;
+      if (typeof stringValue === "string" &&
+          (stringValue === `run ${tag}` || stringValue.endsWith(`-${tag}`) ||
+           stringValue.includes(`(run ${tag})`))) return true;
+    }
+  }
   if (key === "general.description" && stringValue && stringValue.includes("BLA-MODEL-SHIELD")) return true;
   if (stringValue && BLA_VALUE_MARKERS.some((m) => stringValue.includes(m))) return true;
   return false;
@@ -47,25 +83,44 @@ export function stripSafetensors(buf, opts = {}) {
     try { header = JSON.parse(headerJson); } catch { return { text: undefined, removed: [], residual: "invalid header JSON", confidence: "low" }; }
 
     let dirty = false;
+    // Seed-derived run tags from the metadata values/keys (BLA 3.15+).
+    const runTags = new Set();
+    if (header.__metadata__ && typeof header.__metadata__ === "object") {
+      for (const [k, v] of Object.entries(header.__metadata__)) {
+        const km = MODEL_RUN_TAG_SUFFIX_RE.exec(k);
+        if (km) runTags.add(km[1]);
+        if (typeof v === "string") {
+          const vm = SAFETENSORS_RUN_ID_VALUE_RE.exec(v);
+          if (vm) runTags.add(vm[1]);
+        }
+      }
+    }
     // __metadata__ decoy keys
     if (header.__metadata__ && typeof header.__metadata__ === "object") {
       for (const k of Object.keys(header.__metadata__)) {
         const v = header.__metadata__[k];
-        if (BLA_KEY_RE.test(k) || (typeof v === "string" && BLA_VALUE_MARKERS.some((m) => v.includes(m)))) {
+        if (valueLooksDecoy(k, v, runTags)) {
           delete header.__metadata__[k];
           bump("decoy-metadata-key");
           dirty = true;
         }
       }
     }
-    // enclave_topology_seal grafted onto tensor descriptors
+    // Tensor descriptor extensions: legacy enclave_topology_seal, or BLA's
+    // seed-derived JSON nesting breaker (deep object beyond MODEL_MAX_JSON_NESTING).
     for (const k of Object.keys(header)) {
       if (k === "__metadata__") continue;
       const desc = header[k];
-      if (desc && typeof desc === "object" && Object.hasOwn(desc, "enclave_topology_seal")) {
-        delete desc.enclave_topology_seal;
-        bump("decoy-topology-seal");
-        dirty = true;
+      if (!desc || typeof desc !== "object") continue;
+      for (const ek of Object.keys(desc)) {
+        if (SAFETENSORS_STRUCTURAL_TENSOR_KEYS.has(ek)) continue;
+        const v = desc[ek];
+        const deep = (v && typeof v === "object") && (2 + jsonValueDepth(v)) > MODEL_MAX_JSON_NESTING;
+        if (ek === "enclave_topology_seal" || deep) {
+          delete desc[ek];
+          bump(ek === "enclave_topology_seal" ? "decoy-topology-seal" : "decoy-nesting-breaker");
+          dirty = true;
+        }
       }
     }
     if (!dirty) return { text: undefined, removed: [], residual: null, confidence: "high", note: "no BLA model decoys found" };
@@ -100,7 +155,7 @@ function skipValue(buf, off, type, depth = 0) {
     let cur = c.next;
     const count = Number(c.v);
     for (let i = 0; i < count; i++) { cur = skipValue(buf, cur, t.v, depth + 1).next; }
-    return { next: cur };
+    return { next: cur, arrayElemType: t.v };
   }
   const size = SCALAR_SIZES[type];
   if (!size) throw new Error(`unknown GGUF value type ${type}`);
@@ -154,7 +209,7 @@ export function stripGguf(buf, opts = {}) {
       const keyR = readStr(buf, cur); cur = keyR.next;
       const typeR = readU32(buf, cur); cur = typeR.next;
       const valR = skipValue(buf, cur, typeR.v); cur = valR.next;
-      kvs.push({ key: keyR.s, valueType: typeR.v, stringValue: valR.stringValue, scalar: valR.scalar, start, end: cur });
+      kvs.push({ key: keyR.s, valueType: typeR.v, stringValue: valR.stringValue, scalar: valR.scalar, arrayElemType: valR.arrayElemType, start, end: cur });
     }
     const kvSectionEnd = cur;
     // Parse tensor info records (kept byte-exact; needed to locate the data
@@ -191,8 +246,26 @@ export function stripGguf(buf, opts = {}) {
     }
     if (!tensorLayout) return copyThrough("tensor info layout unrecognized (tried u64 and u32 dims)");
     const { dimsSize, tensors, infosEnd, dataStart, dataLen } = tensorLayout;
+    // Seed-derived run tags: >= 4 numbered sibling STRING KVs sharing a tag
+    // plus a UINT32 array KV carrying the same tag (BLA's structural composition).
+    const numberedByTag = new Map();
+    const uint32ArrayTags = new Set();
+    for (const kv of kvs) {
+      const m = MODEL_RUN_TAG_SUFFIX_RE.exec(kv.key);
+      if (!m) continue;
+      const tag = m[1];
+      if (kv.valueType === 8 && /\.\d+$/.test(kv.key)) {
+        numberedByTag.set(tag, (numberedByTag.get(tag) ?? 0) + 1);
+      } else if (kv.valueType === 9 && kv.arrayElemType === 4) {
+        uint32ArrayTags.add(tag);
+      }
+    }
+    const runTags = new Set();
+    for (const [tag, count] of numberedByTag) {
+      if (count >= GGUF_MIN_NUMBERED_SIBLING_KVS && uint32ArrayTags.has(tag)) runTags.add(tag);
+    }
     const decoyIdx = [];
-    kvs.forEach((kv, i) => { if (valueLooksDecoy(kv.key, kv.stringValue)) decoyIdx.push(i); });
+    kvs.forEach((kv, i) => { if (valueLooksDecoy(kv.key, kv.stringValue, runTags)) decoyIdx.push(i); });
     if (decoyIdx.length === 0) {
       return { text: undefined, removed: [], residual: null, confidence: "high", note: "no BLA GGUF decoy KVs found" };
     }

@@ -38,6 +38,62 @@ const BLA_PAYLOAD_MARKERS = [
   "tee_hardware_enclave_transport_stub",
 ];
 
+/**
+ * BLA 3.15+ honey "name" section: Subsection 0 carries a seed-derived module
+ * name `<stem>_<hex6>` (from BLA's fixed stem pool) and Subsection 1 binds
+ * decoy function names to defined function indices. With the fixed
+ * `bla-wasm-*` schema strings retired, the payload carries no marker, so the
+ * honey section is recognized structurally: it is present alongside the other
+ * BLA custom sections (prefix/marker matched pre-scan) and its module name has
+ * the `<stem>_<hex6>` shape.
+ */
+function wasmNameSectionModuleName(data) {
+  // Subsections: id(1) size(uleb) payload... Subsection 0 = module name.
+  let p = 0;
+  try {
+    while (p < data.length) {
+      const id = data[p++];
+      const sizeR = decodeLeb128(data, p);
+      const size = Number(sizeR.value);
+      const end = sizeR.next + size;
+      if (!Number.isFinite(size) || end > data.length) return null;
+      if (id === 0) {
+        const lenR = decodeLeb128(data, sizeR.next);
+        const len = Number(lenR.value);
+        const start = lenR.next;
+        if (!Number.isFinite(len) || start + len > end) return null;
+        return decodeUtf8(data, start, len);
+      }
+      p = end;
+    }
+  } catch { /* malformed name section: not recognized */ }
+  return null;
+}
+const WASM_HONEY_MODULE_NAME_RE = /^[a-z][a-z0-9_]*_[0-9a-f]{6}$/;
+
+/** Does this module carry any BLA custom section (prefix or payload marker)? */
+function wasmHasBlaCustomSection(src) {
+  let offset = 8;
+  while (offset < src.length) {
+    const sectionId = src[offset];
+    const sizeRes = decodeLeb128(src, offset + 1);
+    const size = Number(sizeRes.value);
+    const sectionEnd = sizeRes.next + size;
+    if (!Number.isFinite(size) || sectionEnd > src.length) return false;
+    if (sectionId === 0) {
+      const nameRes = decodeLeb128(src, sizeRes.next);
+      const nameLen = Number(nameRes.value);
+      const name = decodeUtf8(src, nameRes.next, nameLen);
+      const dataStart = nameRes.next + nameLen;
+      if (BLA_SECTION_PREFIXES.some((p) => name.startsWith(p))) return true;
+      const dataStr = src.subarray(dataStart, sectionEnd).toString("latin1");
+      if (BLA_PAYLOAD_MARKERS.some((m) => dataStr.includes(m))) return true;
+    }
+    offset = sectionEnd;
+  }
+  return false;
+}
+
 // BLA's export-flood decoys (planWasmExportNameDecoys, wasm.ts): names of the
 // shape `enclave_export_<4-hex-tag>_<i>_<vocab-padded-name>`, aliasing a real
 // function index. At bankrupt intensity each name is padded to ~12 KB, so the
@@ -45,9 +101,11 @@ const BLA_PAYLOAD_MARKERS = [
 // never carry this prefix, so dropping these is additive and behaviour-preserving.
 const BLA_DECOY_EXPORT_RE = /^enclave_export_[0-9a-f]{4}_\d+_/;
 // BLA's bankruptcy rename format (renameWasmExports, wasm.ts): real exports
-// renamed to `ops_<4-hex-tag>_<snake_identifier>`. The rename is transformative
+// renamed to `<prefix>_<4-hex-tag>_<snake_identifier>` where prefix is one of
+// BLA's mundane stems (legacy builds used `ops_`). The rename is transformative
 // (original names live only in BLA's rename map), so we report, never rewrite.
-const BLA_RENAME_RE = /^ops_[0-9a-f]{4}_/;
+const BLA_RENAME_RE =
+  /^(?:ops|rt|core|sys|drv|util|mod|sub|aux|cfg|io|net|mem|str|buf|tbl|seq|idx|ctx|env|pkg)_[0-9a-f]{4}_[a-z][a-z0-9_]*$/;
 
 // ---------------------------------------------------------------------------
 // Tier 4 — XOR-mask sidecar entitlement packs (keyless recovery).
@@ -401,6 +459,7 @@ function decodeOneWasmInstr(buf, pos) {
       }
       break;
     }
+    case 0x00: case 0x01: // unreachable, nop
     case 0x05: case 0x0b: case 0x0f: case 0x1a: case 0x1b:
       break;
     case 0x0c: case 0x0d: {
@@ -415,6 +474,8 @@ function decodeOneWasmInstr(buf, pos) {
     }
     case 0x10: case 0xd2: { const v = uleb(); if (v === null) return null; imm.index = v; break; }
     case 0x11: { const a = uleb(); if (a === null) return null; const b = uleb(); if (b === null) return null; imm.typeIdx = a; imm.tableIdx = b; break; }
+    case 0x12: { const v = uleb(); if (v === null) return null; imm.index = v; break; } // return_call
+    case 0x13: { const a = uleb(); if (a === null) return null; const b = uleb(); if (b === null) return null; imm.typeIdx = a; imm.tableIdx = b; break; } // return_call_indirect
     case 0x1c: { const n = uleb(); if (n === null || pos + n > buf.length) return null; imm.count = n; pos += n; break; }
     case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25: case 0x26: {
       const v = uleb(); if (v === null) return null; imm.index = v; break;
@@ -433,6 +494,25 @@ function decodeOneWasmInstr(buf, pos) {
     case 0x50: case 0x51: case 0x52: case 0x53: case 0x54: case 0x55: case 0x56: case 0x57: break;
     case 0xd0: { const r = decodeSleb(buf, pos, 33); if (!r) return null; pos = r.next; break; }
     case 0xd1: break;
+    case 0xfc: {
+      // Bulk-memory / saturating-truncation prefix (wasm 2.0). Parse the
+      // subopcode so the tokenizer can walk real compiler-emitted bodies
+      // (Rust/Clang emit memory.copy/fill etc.) instead of bailing out and
+      // skipping flower removal for every function that contains one.
+      const sub = uleb(); if (sub === null) return null;
+      imm.subop = sub;
+      if (sub <= 7) break; // i32/i64 trunc_sat
+      else if (sub === 8) { const d = uleb(); const m = uleb(); if (d === null || m === null) return null; } // memory.init dataidx memidx
+      else if (sub === 9) { const d = uleb(); if (d === null) return null; } // data.drop
+      else if (sub === 10) { const d = uleb(); const s = uleb(); if (d === null || s === null) return null; } // memory.copy
+      else if (sub === 11) { const m = uleb(); if (m === null) return null; } // memory.fill
+      else if (sub === 12) { const e = uleb(); const t = uleb(); if (e === null || t === null) return null; } // table.init
+      else if (sub === 13) { const e = uleb(); if (e === null) return null; } // elem.drop
+      else if (sub === 14) { const d = uleb(); const s = uleb(); if (d === null || s === null) return null; } // table.copy
+      else if (sub >= 15 && sub <= 17) { const t = uleb(); if (t === null) return null; } // table.grow/size/fill
+      else return null;
+      break;
+    }
     default:
       if (op >= 0x45 && op <= 0xc4) break; // numeric ops (MVP + sign-extension)
       return null;
@@ -734,6 +814,7 @@ export function stripWasm(buf, opts = {}) {
   let keptCustom = 0, droppedCustom = 0;
   let sealedResidual = false;
   let renameSuspects = 0;
+  const blaCustomPresent = wasmHasBlaCustomSection(src);
 
   while (offset < src.length) {
     const sectionId = src[offset];
@@ -765,7 +846,10 @@ export function stripWasm(buf, opts = {}) {
       const byPrefix = BLA_SECTION_PREFIXES.some((p) => name.startsWith(p));
       const dataStr = data.toString("latin1");
       const byMarker = BLA_PAYLOAD_MARKERS.some((m) => dataStr.includes(m));
-      const isHoneyName = name === "name" && byMarker;
+      const honeyName = name === "name"
+        && blaCustomPresent
+        && WASM_HONEY_MODULE_NAME_RE.test(wasmNameSectionModuleName(data) ?? "");
+      const isHoneyName = name === "name" && (byMarker || honeyName);
 
       if (byPrefix || byMarker || isHoneyName) {
         droppedCustom++;
@@ -809,7 +893,7 @@ export function stripWasm(buf, opts = {}) {
     );
   }
   if (renameSuspects > 0) {
-    residualParts.push(`${renameSuspects} export name(s) match BLA's rename format (ops_xxxx_*); original names are only recoverable from BLA's rename map — function behaviour is preserved`);
+    residualParts.push(`${renameSuspects} export name(s) match BLA's rename format (<prefix>_xxxx_*); original names are only recoverable from BLA's rename map — function behaviour is preserved`);
   }
   const residual = residualParts.length ? residualParts.join("; ") : null;
   const decoyExportsRemoved = removed.find((r) => r.kind === "bla-decoy-export")?.count ?? 0;

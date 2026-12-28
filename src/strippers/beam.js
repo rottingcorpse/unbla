@@ -34,6 +34,43 @@ const STANDARD_BEAM_CHUNK_NAMES = new Set([
 function isNonStandardChunk(name) {
   return !STANDARD_BEAM_CHUNK_NAMES.has(name);
 }
+// Structural BLA 3.15 beam-shield composition (mirrors inspectErlangBeam):
+// appended non-OTP vendor chunks carry NUL-delimited record blocks with a
+// `<LEASE_KEY>=<16 hex>` record, and the atom table is padded past the floor.
+const BEAM_MIN_PROTECTED_ATOMS = 48;
+const BEAM_MIN_SURPLUS_VENDOR_CHUNKS = 4;
+const VENDOR_LEASE_RECORD_RE = /^[A-Z][A-Z0-9_]{5,31}=[0-9a-f]{16}$/;
+function isVendorRecordBlock(payload) {
+  if (payload.length < 32 || !payload.includes(0)) return false;
+  const records = payload.toString("utf8").split("\0").filter((r) => r.length > 0);
+  return records.length >= 3 && records.some((r) => VENDOR_LEASE_RECORD_RE.test(r));
+}
+/** Structural inspector mirroring BLA's own inspectErlangBeam(). */
+export function inspectBeamStructure(buf) {
+  const parsed = parseBeam(buf);
+  if (!parsed) return { exactFraming: false, atomCount: 0, surplusVendorChunks: 0 };
+  let atomCount = 0;
+  let validAtoms = true;
+  let hasAtomTable = false;
+  let surplusVendorChunks = 0;
+  const codeIndex = parsed.chunks.findIndex((c) => c.name === "Code");
+  for (let i = 0; i < parsed.chunks.length; i++) {
+    const chunk = parsed.chunks[i];
+    if (chunk.name === "AtU8" || chunk.name === "Atom") {
+      const table = decodeAtomTable(chunk.payload, chunk.name);
+      if (table) { hasAtomTable = true; atomCount = Math.max(atomCount, table.count); }
+      else validAtoms = false;
+    }
+    if (
+      (codeIndex === -1 || i > codeIndex) &&
+      isNonStandardChunk(chunk.name) &&
+      isVendorRecordBlock(chunk.payload)
+    ) {
+      surplusVendorChunks++;
+    }
+  }
+  return { exactFraming: true, validAtoms, hasAtomTable, atomCount, surplusVendorChunks };
+}
 // Exact atom names older BLA builds inject.
 const EXACT_INJECTED = new Set(["bla_beam_canary", SHIELD_MARKER]);
 // Prefixes of BLA-injected atom names (after BLA's sanitisation to [\w.:/=+-]).

@@ -1,7 +1,7 @@
 {
   "note": "Reviewed BLA marker candidates the coverage-matrix generic sweep found that unbla does not carry as signatures. Produced by reviewing every candidate against the real 3.10.18 hardened fixture set. New BLA versions: run `node harness/coverage-matrix.mjs` — unreviewed candidates fail hardrails until added as signatures or reviewed here with a reason.",
-  "reviewedAt": "2026-12-21",
-  "blaVersion": "3.10.18",
+  "reviewedAt": "2026-12-28",
+  "blaVersion": "3.15.0",
   "method": "Every candidate classified against: (a) grep of the real 3.10.18 hardened fixture set (embedded vs internal), (b) BLA source context, (c) unbla stripper/DB coverage. Categories: language-helper, coincidental-substring, internal-schema-id, internal-limit, weave-decoy-vocabulary, sidecar-plumbing, model-shield-key, rotating-deception-vocab, go-flutter-marker, manifest-canary, jsc-decoy.",
   "entries": [
     {
@@ -990,6 +990,13 @@
       "category": "internal-limit",
       "file": "src/shields/exhaustion/rea-budget-matrix.ts",
       "reason": "BLA-internal limiter constant (code-level) — not embedded in the protected output; verified against the 3.10.18 fixture set."
+    },
+    {
+      "marker": "bla-browser-self-seal/v1",
+      "label": "bla-token",
+      "category": "internal-schema-id",
+      "file": "src/shields/runtime/browser-self-seal.ts",
+      "reason": "Browser self-seal schema constant (BROWSER_SELF_SEAL_SCHEMA): appears only in BLA report JSON / runtime API, not embedded in hardened JS output (verified: hardened --browser-self-seal artifacts contain the ~browser-seal-0- binding guard and soft-skip word 1073742080, not this string). unbla neutralizes the binding in src/strippers/seal.js (browser-seal parity) and detects it via the binding shape."
     }
   ]
 }

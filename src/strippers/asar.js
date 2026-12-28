@@ -48,12 +48,37 @@ const GENERIC_CONTENT_MARKERS = new Set([
   "enclave://", "nitro://", "hsm-slot://", "tee-runtime://",
 ]);
 
-// asar-header-amplifier exhaustion decoys: deterministic BLA naming
-// (`enclave/shards/batch-<n>/ring0-slot-<tag>-<pad>_<i>.json`). Detected by
-// PATH, not content — the decoy bodies' field names (enclaveCid, …) also
-// appear in decoys woven into real files, and content-matching would delete
-// those real files wholesale.
+// asar-header-amplifier exhaustion decoys. Legacy builds used a fixed path
+// (`enclave/shards/batch-<n>/ring0-slot-<tag>-<pad>_<i>.json`), detected by
+// PATH. BLA 3.15+ seed-derives the path root/bucket/pad, so the decoy is
+// recognized structurally instead: a `batch-<n>/..._<i>.json` file (index i
+// batched by 256) whose JSON body is a tiny flat object with `id === i` and
+// primitive values. The bodies carry no BLA marker, and content-matching on
+// shared field names would delete real files wholesale.
 const EXHAUSTION_DECOY_PATH_RE = /(^|\/)enclave\/shards\/batch-\d+\/ring0-slot-[0-9a-f]{3}-a+_\d+\.json$/;
+const AMPLIFIER_BATCH_PATH_RE = /(?:^|\/)batch-(\d+)\/[^/]+_(\d+)\.json$/;
+function isAsarAmplifierDecoy(relPath, content) {
+  const m = AMPLIFIER_BATCH_PATH_RE.exec(relPath);
+  if (!m) return false;
+  const batch = Number(m[1]);
+  const idx = Number(m[2]);
+  if (!Number.isSafeInteger(batch) || !Number.isSafeInteger(idx)) return false;
+  if (Math.floor(idx / 256) !== batch) return false;
+  if (content.length === 0 || content.length > 4096) return false;
+  let body;
+  try { body = JSON.parse(content.toString("utf8")); } catch { return false; }
+  if (!isPlainObject(body)) return false;
+  const keys = Object.keys(body);
+  if (keys.length < 2 || keys.length > 8) return false;
+  if (body.id !== idx) return false;
+  for (const k of keys) {
+    const v = body[k];
+    if (v !== null && typeof v === "object") return false;
+  }
+  const bucketMatch = /\/([A-Za-z0-9-]+)\/batch-\d+\//.exec(relPath);
+  if (typeof body.bucket === "string" && bucketMatch && body.bucket !== bucketMatch[1]) return false;
+  return true;
+}
 // BLA injects a decoy "hardware enclave bridge" module at a FIXED path into
 // Electron archives (protector.ts: ASAR_DECOY_BRIDGE_PATH) — unless the
 // customer already owns that path, in which case BLA weaves the customer's
@@ -187,12 +212,12 @@ export function stripAsar(buf, opts = {}) {
           continue;
         }
         const relPath = prefix + name;
-        if (EXHAUSTION_DECOY_PATH_RE.test(relPath)) {
+        const content = Buffer.from(buf.subarray(dataOffsetBase + off, dataOffsetBase + off + size));
+        if (EXHAUSTION_DECOY_PATH_RE.test(relPath) || isAsarAmplifierDecoy(relPath, content)) {
           decoyCount++;
           bump("exhaustion-decoy-file");
-          continue; // drop amplifier decoy (path-identified)
+          continue; // drop amplifier decoy (path/body-identified)
         }
-        const content = Buffer.from(buf.subarray(dataOffsetBase + off, dataOffsetBase + off + size));
         const dirty = contentIsDecoy(content);
         if (relPath === ASAR_DECOY_BRIDGE_PATH && dirty && exportSurfaceIsDecoyBridge(content.toString("utf8"))) {
           decoyCount++;

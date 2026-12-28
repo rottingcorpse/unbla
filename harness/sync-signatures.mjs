@@ -109,11 +109,16 @@ for (const [marker] of blaMarkers) {
 // BLA source. Only `sourceText` is meaningful here — `unblaText` is the DB's
 // own serialization, so it always contains every DB string (the old combined
 // condition made this check dead code).
+const retiredLegacy = [];
 for (const sig of allSignatures()) {
   if (sig.kind !== "string") continue;
   const v = String(sig.value);
   if (v.length < 6) continue;
-  if (!sourceText.includes(v)) gone.push(`${sig.id} ("${v}")`);
+  if (sourceText.includes(v)) continue;
+  // Reviewed-retired markers (legacy: true) are deliberately retained to keep
+  // detecting pre-3.15 artifacts; they are reported as RETIRED, not GONE.
+  if (sig.legacy) retiredLegacy.push(`${sig.id} ("${v}")`);
+  else gone.push(`${sig.id} ("${v}")`);
 }
 
 console.log(`BLA source:  ${blaSrcRoot} (${tsFiles.length} files)`);
@@ -133,6 +138,11 @@ if (gone.length) {
   for (const g of gone) console.log(`  - ${g}`);
 } else {
   console.log("GONE (0) — no stale string signatures.");
+}
+if (retiredLegacy.length) {
+  console.log();
+  console.log(`RETIRED (${retiredLegacy.length}) — reviewed-retired markers retained as legacy for pre-upstream artifacts:`);
+  for (const r of retiredLegacy) console.log(`  ~ ${r}`);
 }
 
 // ---------------------------------------------------------------------------

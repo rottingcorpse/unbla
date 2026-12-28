@@ -29,9 +29,11 @@ const STRUCT_DECOY_RE =
 const TARPIT_NAME_RE = /\bbla_tarpit_kernel_\d+_[0-9a-fA-F]{4,16}\b/;
 const SHIELD_LINE_RE = /BLA-PTX-SHIELD/;
 const LEGACY_DIAG_RE = /^\s*\/\/\s*DIAG:\s/;
-// Seed-derived comment tail: "// <plausible build note> rev <hex8>" and
+// Seed-derived comment tail: "// <plausible build note> rev <hex8>",
+// "// <pass-stem> pass <hex6>: auxiliary launch stubs" (3.15.0+), and
 // "// <tag>: <canary/diagnostic record>" with BLA's tag pool.
 const BANNER_LINE_RE = /^\s*\/\/\s+\w[\w -]*\s+rev\s+[0-9a-f]{8}\s*$/i;
+const PASS_BANNER_LINE_RE = /^\s*\/\/\s+[a-z0-9][a-z0-9-]*\s+pass\s+[0-9a-f]{6,}:\s/;
 const TAG_DIAG_LINE_RE = /^\s*\/\/\s+(?:diag|note|trace|audit|probe|perf):\s/;
 /**
  * @param {string} text
@@ -117,7 +119,7 @@ export function stripPtx(text, opts = {}) {
     const isComment = /^\s*(\/\/|\/\*|\*)/.test(l);
     if (isComment && SHIELD_LINE_RE.test(l)) { droppedShield++; continue; }
     if (isComment && LEGACY_DIAG_RE.test(l)) { droppedTail++; continue; }
-    if (i > lastDirective && isComment && (BANNER_LINE_RE.test(l) || TAG_DIAG_LINE_RE.test(l))) {
+    if (i > lastDirective && isComment && (BANNER_LINE_RE.test(l) || PASS_BANNER_LINE_RE.test(l) || TAG_DIAG_LINE_RE.test(l))) {
       droppedTail++;
       continue;
     }

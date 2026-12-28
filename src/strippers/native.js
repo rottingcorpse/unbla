@@ -193,6 +193,82 @@ function fallbackReport(buf, opts) {
 }
 
 // ---------------------------------------------------------------------------
+// BLA mapped native decoy payload (ELF / PE injection)
+// ---------------------------------------------------------------------------
+// BLA 3.15 retired the fixed `.enclave` section name and the fixed
+// `enclave-ring0-runtime` strings in favour of seed-derived 8-byte names.
+// Recognition is structural, mirroring BLA's own
+// hasStructuralNativeIslandPayload(): >= 8 consecutive 64-byte decoy function
+// islands (arch prologue + frame epilogue) followed by the composed
+// `.dep-v0` decoy block (rustc decoy paths + canary/diagnostic lines).
+const NATIVE_ISLAND_STRIDE = 64;
+const NATIVE_MIN_ISLANDS = 8;
+const NATIVE_X64_PROLOGUE = Buffer.from([
+  0xf3, 0x0f, 0x1e, 0xfa, 0x55, 0x48, 0x89, 0xe5, 0x48, 0x83, 0xec, 0x30,
+]);
+const NATIVE_X86_PROLOGUE = Buffer.from([
+  0x55, 0x89, 0xe5, 0x83, 0xec, 0x18, 0x8b, 0x45, 0x08, 0xe8, 0x00, 0x00,
+  0x00, 0x00, 0x5a, 0x8d, 0x92,
+]);
+const NATIVE_ARM64_PROLOGUE = Buffer.from([
+  0x5f, 0x24, 0x03, 0xd5, 0xfd, 0x7b, 0xbe, 0xa9, 0xfd, 0x03, 0x00, 0x91,
+]);
+const NATIVE_COMPOSITION_MARKERS = [
+  "\0.dep-v0\0", "/rustc/", "library/core/src/enclave_guard.rs",
+  "PROTECTED_CANARY_CREDENTIAL=", "TRANSPORT_ENDPOINT=", "attestation_interlock(",
+];
+const NATIVE_RUSTC_DECOY_RE = /\/rustc\/[0-9a-f]{40}\/library\/core\/src\/enclave_guard\.rs/;
+
+function nativeIslandArchForElf(buf) {
+  const machine = buf.readUInt16LE(18);
+  return machine === 0xb7 ? "arm64" : machine === 0x03 ? "x86" : "x64";
+}
+function nativeIslandArchForPe(buf, pe) {
+  const machine = buf.readUInt16LE(pe.lfanew + 4);
+  return machine === 0x014c ? "x86" : machine === 0xaa64 ? "arm64" : "x64";
+}
+function nativeIslandPrologue(arch) {
+  return arch === "arm64" ? NATIVE_ARM64_PROLOGUE : arch === "x86" ? NATIVE_X86_PROLOGUE : NATIVE_X64_PROLOGUE;
+}
+function nativeIslandMatchesAt(buf, off, arch) {
+  if (off < 0 || off + NATIVE_ISLAND_STRIDE > buf.length) return false;
+  const pro = nativeIslandPrologue(arch);
+  if (buf.compare(pro, 0, pro.length, off, off + pro.length) !== 0) return false;
+  if (arch === "arm64") return buf.readUInt32LE(off + 0x30) === 0xd65f03c0; // ret
+  return buf[off + 45] === 0x5d && buf[off + 46] === 0xc3; // pop ebp/rbp; ret
+}
+function countNativeIslands(buf, off, arch, maxLen) {
+  let n = 0;
+  while ((n + 1) * NATIVE_ISLAND_STRIDE <= maxLen &&
+         nativeIslandMatchesAt(buf, off + n * NATIVE_ISLAND_STRIDE, arch)) n++;
+  return n;
+}
+/** BLA's composed `.dep-v0` block present between `start` and `end`? */
+function nativeCompositionPresent(buf, start, end) {
+  const text = buf.toString("latin1", start, Math.min(end, buf.length));
+  for (const m of NATIVE_COMPOSITION_MARKERS) if (!text.includes(m)) return false;
+  return NATIVE_RUSTC_DECOY_RE.test(text);
+}
+/** Structural mapped-payload check: island run at `alignment` + composition. */
+function regionHasNativePayload(buf, regionOff, regionLen, arch, alignment) {
+  if (regionOff < 0 || regionLen < NATIVE_MIN_ISLANDS * NATIVE_ISLAND_STRIDE) return false;
+  const end = Math.min(buf.length, regionOff + regionLen);
+  const pro = nativeIslandPrologue(arch);
+  const scanEnd = Math.min(end, regionOff + 4 * 1024 * 1024); // bounded prologue search
+  let hit = buf.indexOf(pro, regionOff);
+  while (hit !== -1 && hit < scanEnd) {
+    if ((hit - regionOff) % alignment === 0) {
+      const count = countNativeIslands(buf, hit, arch, end - hit);
+      if (count >= NATIVE_MIN_ISLANDS && nativeCompositionPresent(buf, hit + count * NATIVE_ISLAND_STRIDE, end)) {
+        return true;
+      }
+    }
+    hit = buf.indexOf(pro, hit + 1);
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
 // ELF
 // ---------------------------------------------------------------------------
 
@@ -422,25 +498,19 @@ function stripElfInjection(buf, elf) {
   // The enclave segment must be page-aligned (BLA aligns to 0x1000/0x10000).
   if (newSegOff % 0x1000 !== 0) return null;
 
-  // PT_PHDR count in the CURRENT ph table: BLA repoints every PT_PHDR entry
-  // at the new table; >1 is invalid ELF. 0 means the old ph table survived as
-  // a byte-exact copy (common for shared libraries).
-  let phdrCount = 0;
-  for (let i = 0; i < elf.phnum; i++) {
-    if (buf.readUInt32LE(elf.phoff + i * elf.phentsz) === PT_PHDR) phdrCount++;
-  }
-  if (phdrCount > 1) return null;
-
-  // Section-added variant: the current sh table's last entry is .enclave.
-  let sectionAdded = false;
+  // Identify the appended section: legacy builds named it `.enclave`; 3.15+
+  // seed-derives an 8-byte executable name and is recognized structurally
+  // (PROGBITS + SHF_ALLOC|SHF_EXECINSTR inside the appended segment, with a
+  // decoy island run + composed .dep-v0 payload).
+  let legacyEnclaveSection = false;
+  let structuralSection = false;
   if (elf.shnum > 1) {
     const lastSh = elf.shoff + (elf.shnum - 1) * elf.shentsz;
-    if (
-      shType(elf, buf, lastSh) === SHT_PROGBITS &&
-      shOffVal(elf, buf, lastSh) >= newSegOff &&
-      shOffVal(elf, buf, lastSh) + shSizeVal(elf, buf, lastSh) <= len
-    ) {
-      // Confirm the name really is ".enclave" via the current shstrtab.
+    const lastType = shType(elf, buf, lastSh);
+    const lastOff = shOffVal(elf, buf, lastSh);
+    const lastSize = shSizeVal(elf, buf, lastSh);
+    if (lastType === SHT_PROGBITS && lastOff >= newSegOff && lastOff + lastSize <= len) {
+      // Legacy name check via the current shstrtab.
       const shstrE = elf.shoff + elf.shstrndx * elf.shentsz;
       const strOff = shOffVal(elf, buf, shstrE);
       const strSize = shSizeVal(elf, buf, shstrE);
@@ -451,11 +521,43 @@ function stripElfInjection(buf, elf) {
           const name = end !== -1 && end <= strOff + strSize
             ? buf.toString("latin1", strOff + nameOff, end)
             : "";
-          if (name === ELF_ENCLAVE_NAME) sectionAdded = true;
+          if (name === ELF_ENCLAVE_NAME) legacyEnclaveSection = true;
         }
       }
     }
+    const lastFlags = elf.is64
+      ? Number(buf.readBigUInt64LE(lastSh + 8))
+      : buf.readUInt32LE(lastSh + 8);
+    if (
+      lastType === SHT_PROGBITS &&
+      (lastFlags & 6) === 6 && // SHF_ALLOC | SHF_EXECINSTR
+      lastSize > 0 &&
+      lastOff >= newSegOff &&
+      lastOff + lastSize <= newSegOff + newSegFilesz
+    ) {
+      structuralSection = true;
+    }
   }
+  const sectionAdded = legacyEnclaveSection || structuralSection;
+
+  // Segment flags R|X + payload check. Legacy named sections keep their
+  // pre-3.15 trust path; otherwise the island/composition structure is
+  // required (a renamed empty section or random R-X segment is rejected).
+  const segFlags = elf.is64 ? buf.readUInt32LE(lastPh + 4) : buf.readUInt32LE(lastPh + 24);
+  if ((segFlags & 5) !== 5) return null; // PF_R | PF_X
+  if (!legacyEnclaveSection) {
+    const islandArch = nativeIslandArchForElf(buf);
+    if (!regionHasNativePayload(buf, newSegOff, newSegFilesz, islandArch, 16)) return null;
+  }
+
+  // PT_PHDR count in the CURRENT ph table: BLA repoints every PT_PHDR entry
+  // at the new table; >1 is invalid ELF. 0 means the old ph table survived as
+  // a byte-exact copy (common for shared libraries).
+  let phdrCount = 0;
+  for (let i = 0; i < elf.phnum; i++) {
+    if (buf.readUInt32LE(elf.phoff + i * elf.phentsz) === PT_PHDR) phdrCount++;
+  }
+  if (phdrCount > 1) return null;
 
   // Recover the old ph table (differs from the current one's first phnum-1
   // entries only in the PT_PHDR entry's repointed fields — or not at all when
@@ -634,11 +736,19 @@ function stripPeInjection(buf, pe, secs) {
   const idx = pe.numSections - 1;
   if (idx < 1) return null;
   const last = secs[idx];
-  if (buf.toString("latin1", last.entry, last.entry + 8) !== ELF_ENCLAVE_NAME) return null;
   if (last.characteristics !== 0x60000020) return null; // BLA writes R-X PROGBITS
   if (last.ptrToRawData + last.sizeOfRawData !== buf.length) return null; // appended at EOF
+  if (last.sizeOfRawData === 0) return null;
   if (last.entry + 40 > pe.sizeOfHeaders) return null; // entry lived in header padding
   if (last.ptrToRawData < pe.sizeOfHeaders) return null;
+  // Legacy builds named the section `.enclave`; 3.15+ seed-derives an 8-byte
+  // COFF name (no fixed tell), so require the island run + composed .dep-v0
+  // payload inside the appended R-X section instead.
+  const legacyEnclave = buf.toString("latin1", last.entry, last.entry + 8) === ELF_ENCLAVE_NAME;
+  if (!legacyEnclave) {
+    const islandArch = nativeIslandArchForPe(buf, pe);
+    if (!regionHasNativePayload(buf, last.ptrToRawData, last.sizeOfRawData, islandArch, 1)) return null;
+  }
 
   // Validate + summarize the remaining sections; recompute SizeOfImage exactly
   // the way a linker (and BLA's pre-injection state) would.
@@ -681,6 +791,7 @@ function stripPeSlackPlants(buf, pe, secs) {
   const notes = [];
   let zeroed = 0;
   const out = Buffer.from(buf);
+  const islandArch = nativeIslandArchForPe(buf, pe);
   for (const s of secs) {
     if (s.virtualSize === 0 || s.virtualSize + 64 > s.sizeOfRawData) continue;
     if (s.ptrToRawData + s.sizeOfRawData > out.length) continue;
@@ -692,7 +803,10 @@ function stripPeSlackPlants(buf, pe, secs) {
     }
     if (!anyNonZero) continue;
     const slackText = out.toString("latin1", slackStart, slackStart + slackLen);
-    const fingerprinted = PE_PLANT_FINGERPRINTS.some((fp) => slackText.includes(fp));
+    // Legacy fixed fingerprints OR a BLA decoy function island at the slack
+    // start (BLA 3.15 copies the seed-derived island run into zero slack).
+    const fingerprinted = PE_PLANT_FINGERPRINTS.some((fp) => slackText.includes(fp)) ||
+      nativeIslandMatchesAt(out, slackStart, islandArch);
     if (!fingerprinted) {
       notes.push(
         `section .${s.name || s.idx} has ${slackLen} byte(s) of non-zero raw-data slack (possible BLA decoy islands) — not zeroed (unconfirmed)`,
