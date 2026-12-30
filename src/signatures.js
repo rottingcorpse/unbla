@@ -25,9 +25,9 @@ export const SIGNATURE_SCHEMA_VERSION = 1;
 // BLA versions this DB has been validated against. The harness keeps this in
 // sync; a detection run warns if it sees a newer BLA version than `validatedFor`.
 export const VALIDATED_FOR = {
-  blaVersion: "3.15.0",
+  blaVersion: "3.15.2",
   repo: "https://github.com/qybaihe/bla",
-  syncedAt: "2026-12-28",
+  syncedAt: "2026-12-30",
 };
 
 /** File / directory level markers (checked against paths, not content). */

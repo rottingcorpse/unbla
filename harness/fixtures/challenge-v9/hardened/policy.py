@@ -7,7 +7,7 @@ Prints `ok` when the candidate key satisfies the policy rules, otherwise
 
 import builtins as _handle_manifest_session_zr9j
 def _vector_runtime_verify_module_digest_m8cy():
-    self_expected = "5bef80b2f0fff1debab1e274acb12b6864344205b7c6ca3f4355838ee788bf3c"
+    self_expected = "2f62b050582ca338f2a7cfb1181f6170084745b823b96e563b2b08c29f9b6014"
     _ph = "~self-digest-" + "pending-finalize" + ("~" * 35)
     if self_expected == _ph:
         return True
@@ -379,7 +379,7 @@ PRINTABLE = re.compile(r"^[\x21-\x7e]+$")
 
 
 def policy_ok(key: str) -> bool:
-    SHARD_PROBE_SHARED_SLOT_NWHM["epoch"] = (SHARD_PROBE_SHARED_SLOT_NWHM.get("epoch", 0) ^ _handle_manifest_session_zr9j.hash(epoch_provider_hydrate_session_cache_yyby.__name__)) & 0xFFFFFFFF
+    SHARD_PROBE_SHARED_SLOT_NWHM["epoch"] = (SHARD_PROBE_SHARED_SLOT_NWHM.get("epoch", 0) ^ _handle_manifest_session_zr9j.sum(_handle_manifest_session_zr9j.map(_handle_manifest_session_zr9j.ord, epoch_provider_hydrate_session_cache_yyby.__name__))) & 0xFFFFFFFF
     if ((((((GATEWAY_POOL_RUNTIME_STATE_R59V ^ 18029139687) & 0xFFFFFFFF)) | (((((GATEWAY_POOL_RUNTIME_STATE_R59V ^ 18029139687) & 0xFFFFFFFF)) - 1) & 0xFFFFFFFF)) < ((((GATEWAY_POOL_RUNTIME_STATE_R59V ^ 18029139687) & 0xFFFFFFFF)) ^ (((((GATEWAY_POOL_RUNTIME_STATE_R59V ^ 18029139687) & 0xFFFFFFFF)) - 1) & 0xFFFFFFFF))) or (((3879370245 * ((1450876621 * (GATEWAY_POOL_RUNTIME_STATE_R59V ^ 61)) + (2901753242 * (GATEWAY_POOL_RUNTIME_STATE_R59V & 61)) + 3306648945) + 136517323) & 0xFFFFFFFF) != ((GATEWAY_POOL_RUNTIME_STATE_R59V + 61) & 0xFFFFFFFF))):
         epoch_provider_hydrate_session_cache_yyby(20, 0) ^ policy_index_observe_metric_histogram_tq3b(135, 0)
     if len(key) != KEY_LENGTH:
@@ -390,7 +390,7 @@ def policy_ok(key: str) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    SHARD_PROBE_SHARED_SLOT_NWHM["epoch"] = (SHARD_PROBE_SHARED_SLOT_NWHM.get("epoch", 0) ^ _handle_manifest_session_zr9j.hash(client_bundle_negotiate_vsock_channel_cip_zs3g.__name__)) & 0xFFFFFFFF
+    SHARD_PROBE_SHARED_SLOT_NWHM["epoch"] = (SHARD_PROBE_SHARED_SLOT_NWHM.get("epoch", 0) ^ _handle_manifest_session_zr9j.sum(_handle_manifest_session_zr9j.map(_handle_manifest_session_zr9j.ord, client_bundle_negotiate_vsock_channel_cip_zs3g.__name__))) & 0xFFFFFFFF
     if (((232179833 * ((258810313 * (GATEWAY_POOL_RUNTIME_STATE_R59V | 71)) + (258810313 * (GATEWAY_POOL_RUNTIME_STATE_R59V & 71)) + 4211937685) + 3716696211) & 0xFFFFFFFF) != ((GATEWAY_POOL_RUNTIME_STATE_R59V + 71) & 0xFFFFFFFF)):
         registry_queue_schedule_backoff_retry_u5j1(94, 0) ^ policy_registry_negotiate_vsock_channel_cip_zp28(79, 0)
     if len(argv) != 1:

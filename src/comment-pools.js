@@ -39,8 +39,11 @@ export const BLA_DECOY_BLOCK_COMMENTS = new Set([
   "Pre-normalized token length check guards legacy fixed-width frame decoders",
   ...BLA_ATTESTATION_BANNERS,
 ]);
-// BPE amplifier per-entry comments: `<cjk> ref:collationSlot_<tag>_<subwords>`.
-export const BLA_COLLATION_COMMENT_RE = /\bref:collationSlot_[0-9a-z]{3}_[A-Za-z0-9_]+/;
+// BPE amplifier per-entry comments: 3.15.1+ emit `ref:c<tag><i>_<subwords>`
+// (upstream dropped the greppable `collationSlot_` stem — the keys are now
+// high-split subwords only); pre-3.15.1 artifacts carry
+// `ref:collationSlot_<tag>_<subwords>`. Both stems are accepted.
+export const BLA_COLLATION_COMMENT_RE = /\bref:(?:collationSlot_[0-9a-z]{3}|c[0-9a-f]{3}\d{1,2})_[A-Za-z0-9_]+/;
 export function isBlaDecoyBlockComment(inner) {
   const t = inner.trim();
   if (BLA_DECOY_BLOCK_COMMENTS.has(t)) return true;

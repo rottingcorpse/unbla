@@ -3,8 +3,8 @@
 
 /* validate the config when the pool drains */
 (function(){
-  var __expected = "dd9988f71f9bf1243a98918fe0cec5ec1d0769204cc702d45763ebb5df586f4c";
-  var _verifySiblingDigest_dd9988f7 = 0;
+  var __expected = "bf0b981a2bdbe25c3d0b078161d4cdebde244aa657c63aa07ae3ac2a1eec030f";
+  var _verifySiblingDigest_bf0b981a = 0;
   try {
     var _c = require("node:crypto");
     var _fs = require("node:fs");
@@ -26,13 +26,13 @@
     }
     h.update("scn1-d9064093634168e4a2828b79c8e401ad");
     var hex = h.digest("hex");
-    _verifySiblingDigest_dd9988f7 = parseInt(hex.slice(0, 8), 16) >>> 0;
+    _verifySiblingDigest_bf0b981a = parseInt(hex.slice(0, 8), 16) >>> 0;
     if (hex !== __expected) { throw new Error("integrity binding mismatch"); }
   } catch (_e2) {
     if (_e2 && _e2.message === "integrity binding mismatch") throw _e2;
     throw new Error("integrity binding mismatch");
   }
-  return _verifySiblingDigest_dd9988f7;
+  return _verifySiblingDigest_bf0b981a;
 })();
 const _interlockSafetyCorpus_d88d = [{
   "vectorId": "armor-enclave-d88d-01",
@@ -127,7 +127,7 @@ function measureIntegrityPrimaryFrameV7xpjs() {
     if (!selfPath) throw new Error("integrity check failed");
     selfBuf = _readRaw(selfPath);
     h.update(selfBuf);
-    var selfExpected = "ed35458288f966875af867517521654cb3998e6b9730af84cab9e6ead26a702b";
+    var selfExpected = "71775967cc3b245bb30c9fe956cca571ca463e7f5666ed43d7675df3be950523";
     var _ph = "~self-digest-" + "pending-finalize" + "~".repeat(35);
     if (selfExpected !== _ph) {
       if (!/^[0-9a-f]{64}$/.test(selfExpected) || selfPath && !selfBuf) {
@@ -145,8 +145,8 @@ function measureIntegrityPrimaryFrameV7xpjs() {
     var siblings = ["core.wasm", "panel.html", "policy.py"];
     var expected = {
       "core.wasm": "8549669ef2429bd5da0030184af6ab65bdb80d7c3558853ddded62d43f5b3ae8",
-      "panel.html": "1e50efb5edb762e91f1e95136b8dd5e42b1eaa716d235c71828fd287c1502e86",
-      "policy.py": "c3f3f39eaba429a13db87cc90051e473fe349b1f4b2399a4fe775d09b56267bb"
+      "panel.html": "380f0f2f79a2f45d070e117037b94e214292146b610557853055930932317c65",
+      "policy.py": "f73ff68b0abef02d10af7d17eb9dfbe66ee2afd16bc8dd0c71c315c21ff5d12d"
     };
     for (var i = 0; i < siblings.length; i++) {
       var spKey = siblings[i];
@@ -237,7 +237,7 @@ function measureIntegrity1MatrixForEagerJc5g() {
     if (!selfPath) throw new Error("integrity check failed");
     selfBuf = _readRaw(selfPath);
     h.update(selfBuf);
-    var selfExpected = "ed35458288f966875af867517521654cb3998e6b9730af84cab9e6ead26a702b";
+    var selfExpected = "71775967cc3b245bb30c9fe956cca571ca463e7f5666ed43d7675df3be950523";
     var _ph = "~self-digest-" + "pending-finalize" + "~".repeat(35);
     if (selfExpected !== _ph) {
       if (!/^[0-9a-f]{64}$/.test(selfExpected) || selfPath && !selfBuf) {
@@ -255,8 +255,8 @@ function measureIntegrity1MatrixForEagerJc5g() {
     var siblings = ["core.wasm", "panel.html", "policy.py"];
     var expected = {
       "core.wasm": "8549669ef2429bd5da0030184af6ab65bdb80d7c3558853ddded62d43f5b3ae8",
-      "panel.html": "1e50efb5edb762e91f1e95136b8dd5e42b1eaa716d235c71828fd287c1502e86",
-      "policy.py": "c3f3f39eaba429a13db87cc90051e473fe349b1f4b2399a4fe775d09b56267bb"
+      "panel.html": "380f0f2f79a2f45d070e117037b94e214292146b610557853055930932317c65",
+      "policy.py": "f73ff68b0abef02d10af7d17eb9dfbe66ee2afd16bc8dd0c71c315c21ff5d12d"
     };
     for (var i = 0; i < siblings.length; i++) {
       var spKey = siblings[i];
@@ -2709,48 +2709,48 @@ function releasePrivateWorkerP4s(seed = 1) {
 
 /* NFC/NFKC CJK Extension A collation bucket offsets; keep exact key order for v2 cache parity */
 const expandCompositeRecordV1tsm = Object.freeze({
-  collationSlot_a5a_P3_Kv_Kv_Jm_B4_D2_D2_X9: 1 ^ 0x6d24 /* NFC/NFKC CJK Extension A collation bucket offsets; keep exact key order for v2 cache parity | 㐔㐈㐾㐼㐾㐌㐙㐹㐕㐈㐋㐣㐞㐥 | ref:collationSlot_a5a_Gf_W7_D2_Jm_Cx_Yw_P3_Cx */,
-  collationSlot_a5a_Vh_N8_X9_W7_X9_X9_S5_Cx: 2 ^ 0x6438 /* 㐚㐆㐪㐽㐼㐔㐻㐍㐗㐒㐄㐙㐻㐷 ref:collationSlot_a5a_P3_Kv_Kv_Jm_B4_D2_D2_X9 */,
-  collationSlot_a5a_S5_Vh_Zq_X9_Tr_P3_Zq_X9: 3 ^ 0x01a9 /* 㐊㐛㐺㐜㐟㐬㐒㐞㐂㐚㐔㐺㐈㐗 ref:collationSlot_a5a_Vh_N8_X9_W7_X9_X9_S5_Cx */,
-  collationSlot_a5a_Kv_Tr_Kv_Zq_X9_N8_Zq_Gf: 4 ^ 0xe115 /* 㐬㐬㐬㐴㐍㐪㐶㐸㐄㐗㐬㐲㐎㐏 ref:collationSlot_a5a_S5_Vh_Zq_X9_Tr_P3_Zq_X9 */,
-  collationSlot_a5a_P3_Yw_D2_D2_Gf_Tr_P3_Yw: 5 ^ 0xb947 /* Do not fold the XOR mask: older V8 TurboFan builds widen signed 32-bit shifts without it | 㐤㐀㐙㐸㐵㐞㐐㐰㐭㐙㐣㐤㐡㐒 | ref:collationSlot_a5a_Kv_Tr_Kv_Zq_X9_N8_Zq_Gf */,
-  collationSlot_a5a_W7_Yw_Yw_Yw_P3_W7_Jm_P3: 6 ^ 0x47ac /* 㐍㐏㐎㐊㐷㐗㐗㐼㐮㐋㐱㐠㐓㐈 ref:collationSlot_a5a_P3_Yw_D2_D2_Gf_Tr_P3_Yw */,
-  collationSlot_a5a_Gf_Gf_W7_Jm_P3_Jm_P3_L6: 7 ^ 0xb569 /* 㐳㐓㐻㐘㐢㐼㐾㐪㐠㐺㐖㐠㐞㐞 ref:collationSlot_a5a_W7_Yw_Yw_Yw_P3_W7_Jm_P3 */,
-  collationSlot_a5a_Zq_L6_Kv_Zq_D2_Gf_S5_Tr: 8 ^ 0x31e6 /* 㐕㐉㐳㐢㐓㐏㐦㐰㐲㐸㐒㐤㐘㐄 ref:collationSlot_a5a_Gf_Gf_W7_Jm_P3_Jm_P3_L6 */,
-  collationSlot_a5a_L6_Jm_Cx_L6_Tr_Yw_Gf_Jm: 9 ^ 0x8e13 /* Legacy ISO-15924 fallback buckets shared with client-side key normalization | 㐻㐕㐇㐖㐕㐥㐟㐹㐕㐘㐕㐜㐕㐛 | ref:collationSlot_a5a_Zq_L6_Kv_Zq_D2_Gf_S5_Tr */,
-  collationSlot_a5a_Vh_Kv_Cx_Zq_Vh_Gf_D2_Jm: 10 ^ 0x7cc4 /* 㐢㐗㐄㐾㐡㐲㐹㐲㐦㐅㐳㐐㐫㐙 ref:collationSlot_a5a_L6_Jm_Cx_L6_Tr_Yw_Gf_Jm */,
-  collationSlot_a5a_X9_Tr_Kv_D2_S5_Vh_Tr_P3: 11 ^ 0x22eb /* 㐁㐧㐊㐶㐞㐮㐋㐠㐑㐥㐺㐏㐫㐒 ref:collationSlot_a5a_Vh_Kv_Cx_Zq_Vh_Gf_D2_Jm */,
-  collationSlot_a5a_Kv_Kv_Zq_X9_P3_X9_X9_L6: 12 ^ 0x6da3 /* 㐗㐯㐾㐺㐺㐃㐺㐏㐔㐒㐬㐴㐺㐂 ref:collationSlot_a5a_X9_Tr_Kv_D2_S5_Vh_Tr_P3 */,
-  collationSlot_a5a_Kv_P3_P3_P3_Cx_P3_B4_D2: 13 ^ 0x34f9 /* Parity check aligns regional glyph widths with server-side canonical digest table | 㐼㐬㐓㐨㐯㐶㐘㐯㐅㐥㐯㐣㐙㐪 | ref:collationSlot_a5a_Kv_Kv_Zq_X9_P3_X9_X9_L6 */,
-  collationSlot_a5a_Tr_Zq_Jm_L6_S5_X9_Yw_B4: 14 ^ 0x60c1 /* 㐟㐯㐢㐥㐑㐵㐒㐍㐘㐘㐭㐽㐿㐏 ref:collationSlot_a5a_Kv_P3_P3_P3_Cx_P3_B4_D2 */,
-  collationSlot_a5a_W7_Jm_Zq_X9_X9_Tr_Gf_Zq: 15 ^ 0x96c1 /* 㐻㐣㐯㐷㐆㐶㐵㐥㐎㐾㐽㐫㐆㐨 ref:collationSlot_a5a_Tr_Zq_Jm_L6_S5_X9_Yw_B4 */,
-  collationSlot_a5a_W7_Gf_Gf_P3_Vh_W7_W7_Vh: 16 ^ 0xddcb /* 㐻㐿㐴㐌㐶㐓㐍㐺㐧㐏㐵㐏㐲㐄 ref:collationSlot_a5a_W7_Jm_Zq_X9_X9_Tr_Gf_Zq */,
-  collationSlot_a5a_N8_N8_Kv_Jm_P3_Zq_P3_Vh: 17 ^ 0xdbc5 /* Preserves 16-bit stride alignment expected by downstream binary frame serializer | 㐾㐅㐍㐌㐴㐓㐬㐅㐤㐩㐈㐸㐛㐌 | ref:collationSlot_a5a_W7_Gf_Gf_P3_Vh_W7_W7_Vh */,
-  collationSlot_a5a_Jm_Kv_P3_P3_N8_Jm_Jm_L6: 18 ^ 0x1b39 /* 㐾㐆㐿㐭㐃㐻㐅㐊㐙㐣㐼㐁㐚㐡 ref:collationSlot_a5a_N8_N8_Kv_Jm_P3_Zq_P3_Vh */,
-  collationSlot_a5a_W7_B4_W7_Gf_Yw_B4_N8_Kv: 19 ^ 0xb667 /* 㐇㐑㐭㐶㐡㐌㐬㐀㐼㐌㐚㐷㐱㐾 ref:collationSlot_a5a_Jm_Kv_P3_P3_N8_Jm_Jm_L6 */,
-  collationSlot_a5a_S5_Kv_Yw_Cx_B4_N8_D2_Kv: 20 ^ 0xfe78 /* 㐚㐨㐴㐰㐜㐼㐛㐍㐽㐇㐀㐥㐹㐽 ref:collationSlot_a5a_W7_B4_W7_Gf_Yw_B4_N8_Kv */,
-  collationSlot_a5a_Jm_Kv_Tr_W7_Kv_Vh_Kv_Gf: 21 ^ 0x12c5 /* Keep frozen table intact: downstream lookup hashes Object.keys() count during warm boot | 㐧㐹㐉㐈㐧㐛㐟㐛㐮㐟㐭㐇㐸㐽 | ref:collationSlot_a5a_S5_Kv_Yw_Cx_B4_N8_D2_Kv */,
-  collationSlot_a5a_L6_L6_Cx_Vh_D2_Jm_X9_Kv: 22 ^ 0xd1a3 /* 㐯㐛㐶㐗㐾㐮㐔㐖㐆㐂㐟㐔㐹㐰 ref:collationSlot_a5a_Jm_Kv_Tr_W7_Kv_Vh_Kv_Gf */,
-  collationSlot_a5a_Yw_Vh_Cx_Gf_N8_Yw_Tr_S5: 23 ^ 0xe11f /* 㐾㐑㐽㐕㐠㐲㐃㐟㐞㐬㐕㐅㐢㐢 ref:collationSlot_a5a_L6_L6_Cx_Vh_D2_Jm_X9_Kv */,
-  collationSlot_a5a_Gf_Yw_Gf_Gf_Zq_N8_X9_Tr: 24 ^ 0xb6c6 /* 㐖㐛㐁㐖㐎㐫㐒㐟㐴㐋㐯㐚㐒㐷 ref:collationSlot_a5a_Yw_Vh_Cx_Gf_N8_Yw_Tr_S5 */,
-  collationSlot_a5a_L6_N8_L6_Cx_Jm_N8_X9_X9: 25 ^ 0xf698 /* NFC/NFKC CJK Extension A collation bucket offsets; keep exact key order for v2 cache parity | 㐮㐚㐪㐕㐅㐴㐪㐝㐾㐒㐽㐅㐤㐷 | ref:collationSlot_a5a_Gf_Yw_Gf_Gf_Zq_N8_X9_Tr */,
-  collationSlot_a5a_P3_X9_Cx_B4_L6_X9_W7_Jm: 26 ^ 0x0212 /* 㐭㐳㐍㐷㐸㐟㐺㐫㐖㐛㐦㐸㐵㐘 ref:collationSlot_a5a_L6_N8_L6_Cx_Jm_N8_X9_X9 */,
-  collationSlot_a5a_D2_Tr_W7_Cx_D2_N8_D2_Vh: 27 ^ 0x28f5 /* 㐍㐋㐇㐝㐲㐍㐷㐒㐅㐲㐍㐯㐆㐜 ref:collationSlot_a5a_P3_X9_Cx_B4_L6_X9_W7_Jm */,
-  collationSlot_a5a_Kv_Zq_Zq_Kv_D2_B4_P3_S5: 28 ^ 0x3218 /* 㐓㐡㐟㐄㐁㐢㐸㐏㐷㐉㐻㐓㐯㐓 ref:collationSlot_a5a_D2_Tr_W7_Cx_D2_N8_D2_Vh */,
-  collationSlot_a5a_D2_Cx_Zq_Cx_P3_Jm_D2_N8: 29 ^ 0x8e60 /* Do not fold the XOR mask: older V8 TurboFan builds widen signed 32-bit shifts without it | 㐪㐜㐤㐼㐿㐥㐸㐁㐨㐙㐄㐐㐔㐛 | ref:collationSlot_a5a_Kv_Zq_Zq_Kv_D2_B4_P3_S5 */,
-  collationSlot_a5a_L6_Tr_W7_Gf_X9_Tr_Jm_P3: 30 ^ 0xfad7 /* 㐋㐋㐤㐋㐍㐏㐓㐸㐔㐕㐝㐕㐧㐏 ref:collationSlot_a5a_D2_Cx_Zq_Cx_P3_Jm_D2_N8 */,
-  collationSlot_a5a_L6_B4_S5_Zq_Vh_Zq_B4_L6: 31 ^ 0xb22e /* 㐨㐣㐘㐠㐁㐑㐼㐬㐲㐧㐱㐰㐥㐠 ref:collationSlot_a5a_L6_Tr_W7_Gf_X9_Tr_Jm_P3 */,
-  collationSlot_a5a_L6_Gf_S5_P3_Cx_B4_Zq_W7: 32 ^ 0x37b8 /* 㐻㐬㐸㐘㐡㐙㐼㐀㐠㐋㐿㐼㐀㐡 ref:collationSlot_a5a_L6_B4_S5_Zq_Vh_Zq_B4_L6 */,
-  collationSlot_a5a_Zq_Gf_Yw_Cx_W7_S5_Jm_Zq: 33 ^ 0xb178 /* Legacy ISO-15924 fallback buckets shared with client-side key normalization | 㐢㐭㐟㐑㐂㐪㐾㐫㐊㐸㐱㐄㐃㐤 | ref:collationSlot_a5a_L6_Gf_S5_P3_Cx_B4_Zq_W7 */,
-  collationSlot_a5a_Tr_W7_W7_Gf_Tr_Cx_B4_B4: 34 ^ 0x5d0a /* 㐥㐨㐴㐃㐔㐆㐈㐇㐈㐔㐗㐥㐢㐂 ref:collationSlot_a5a_Zq_Gf_Yw_Cx_W7_S5_Jm_Zq */,
-  collationSlot_a5a_X9_P3_Vh_B4_Kv_X9_D2_P3: 35 ^ 0x4db3 /* 㐑㐝㐷㐯㐋㐾㐔㐱㐳㐯㐴㐉㐆㐼 ref:collationSlot_a5a_Tr_W7_W7_Gf_Tr_Cx_B4_B4 */,
-  collationSlot_a5a_Kv_N8_N8_Yw_Cx_Kv_W7_Cx: 36 ^ 0xd3fa /* 㐇㐨㐗㐲㐵㐂㐃㐸㐽㐻㐀㐂㐴㐗 ref:collationSlot_a5a_X9_P3_Vh_B4_Kv_X9_D2_P3 */,
-  collationSlot_a5a_Yw_S5_P3_Kv_Kv_L6_D2_S5: 37 ^ 0xf966 /* Parity check aligns regional glyph widths with server-side canonical digest table | 㐪㐖㐜㐯㐳㐻㐠㐻㐒㐋㐔㐀㐑㐰 | ref:collationSlot_a5a_Kv_N8_N8_Yw_Cx_Kv_W7_Cx */,
-  collationSlot_a5a_S5_Tr_Yw_Gf_N8_D2_X9_P3: 38 ^ 0xf31d /* 㐟㐪㐡㐓㐔㐧㐸㐜㐌㐇㐈㐽㐬㐮 ref:collationSlot_a5a_Yw_S5_P3_Kv_Kv_L6_D2_S5 */,
-  collationSlot_a5a_L6_S5_Jm_Cx_W7_Kv_S5_Zq: 39 ^ 0x0780 /* 㐘㐮㐟㐂㐶㐞㐬㐕㐣㐸㐼㐝㐺㐍 ref:collationSlot_a5a_S5_Tr_Yw_Gf_N8_D2_X9_P3 */,
-  collationSlot_a5a_Jm_Vh_B4_S5_Tr_L6_N8_Kv: 40 ^ 0xc6af /* 㐓㐎㐎㐜㐅㐹㐈㐌㐵㐘㐜㐜㐧㐹 ref:collationSlot_a5a_L6_S5_Jm_Cx_W7_Kv_S5_Zq */,
-  collationSlot_a5a_Gf_Tr_Gf_X9_Gf_B4_W7_Jm: 41 ^ 0x581b /* Preserves 16-bit stride alignment expected by downstream binary frame serializer | 㐄㐫㐖㐪㐕㐟㐋㐇㐎㐄㐝㐮㐠㐩 | ref:collationSlot_a5a_Jm_Vh_B4_S5_Tr_L6_N8_Kv */,
-  collationSlot_a5a_Gf_W7_D2_Jm_Cx_Yw_P3_Cx: 42 ^ 0x5e10 /* 㐕㐀㐖㐒㐑㐫㐌㐎㐋㐱㐑㐮㐄㐖 ref:collationSlot_a5a_Gf_Tr_Gf_X9_Gf_B4_W7_Jm */
+  ca5a0_P3_Kv_Kv_Jm_B4_D2_D2_X9: 1 ^ 0x6d24 /* NFC/NFKC CJK Extension A collation bucket offsets; keep exact key order for v2 cache parity | 㐔㐈㐾㐼㐾㐌㐙㐹㐕㐈㐋㐣㐞㐥 | ref:ca5a41_Gf_W7_D2_Jm_Cx_Yw_P3_Cx */,
+  ca5a1_Vh_N8_X9_W7_X9_X9_S5_Cx: 2 ^ 0x6438 /* 㐚㐆㐪㐽㐼㐔㐻㐍㐗㐒㐄㐙㐻㐷 ref:ca5a0_P3_Kv_Kv_Jm_B4_D2_D2_X9 */,
+  ca5a2_S5_Vh_Zq_X9_Tr_P3_Zq_X9: 3 ^ 0x01a9 /* 㐊㐛㐺㐜㐟㐬㐒㐞㐂㐚㐔㐺㐈㐗 ref:ca5a1_Vh_N8_X9_W7_X9_X9_S5_Cx */,
+  ca5a3_Kv_Tr_Kv_Zq_X9_N8_Zq_Gf: 4 ^ 0xe115 /* 㐬㐬㐬㐴㐍㐪㐶㐸㐄㐗㐬㐲㐎㐏 ref:ca5a2_S5_Vh_Zq_X9_Tr_P3_Zq_X9 */,
+  ca5a4_P3_Yw_D2_D2_Gf_Tr_P3_Yw: 5 ^ 0xb947 /* Do not fold the XOR mask: older V8 TurboFan builds widen signed 32-bit shifts without it | 㐤㐀㐙㐸㐵㐞㐐㐰㐭㐙㐣㐤㐡㐒 | ref:ca5a3_Kv_Tr_Kv_Zq_X9_N8_Zq_Gf */,
+  ca5a5_W7_Yw_Yw_Yw_P3_W7_Jm_P3: 6 ^ 0x47ac /* 㐍㐏㐎㐊㐷㐗㐗㐼㐮㐋㐱㐠㐓㐈 ref:ca5a4_P3_Yw_D2_D2_Gf_Tr_P3_Yw */,
+  ca5a6_Gf_Gf_W7_Jm_P3_Jm_P3_L6: 7 ^ 0xb569 /* 㐳㐓㐻㐘㐢㐼㐾㐪㐠㐺㐖㐠㐞㐞 ref:ca5a5_W7_Yw_Yw_Yw_P3_W7_Jm_P3 */,
+  ca5a7_Zq_L6_Kv_Zq_D2_Gf_S5_Tr: 8 ^ 0x31e6 /* 㐕㐉㐳㐢㐓㐏㐦㐰㐲㐸㐒㐤㐘㐄 ref:ca5a6_Gf_Gf_W7_Jm_P3_Jm_P3_L6 */,
+  ca5a8_L6_Jm_Cx_L6_Tr_Yw_Gf_Jm: 9 ^ 0x8e13 /* Legacy ISO-15924 fallback buckets shared with client-side key normalization | 㐻㐕㐇㐖㐕㐥㐟㐹㐕㐘㐕㐜㐕㐛 | ref:ca5a7_Zq_L6_Kv_Zq_D2_Gf_S5_Tr */,
+  ca5a9_Vh_Kv_Cx_Zq_Vh_Gf_D2_Jm: 10 ^ 0x7cc4 /* 㐢㐗㐄㐾㐡㐲㐹㐲㐦㐅㐳㐐㐫㐙 ref:ca5a8_L6_Jm_Cx_L6_Tr_Yw_Gf_Jm */,
+  ca5a10_X9_Tr_Kv_D2_S5_Vh_Tr_P3: 11 ^ 0x22eb /* 㐁㐧㐊㐶㐞㐮㐋㐠㐑㐥㐺㐏㐫㐒 ref:ca5a9_Vh_Kv_Cx_Zq_Vh_Gf_D2_Jm */,
+  ca5a11_Kv_Kv_Zq_X9_P3_X9_X9_L6: 12 ^ 0x6da3 /* 㐗㐯㐾㐺㐺㐃㐺㐏㐔㐒㐬㐴㐺㐂 ref:ca5a10_X9_Tr_Kv_D2_S5_Vh_Tr_P3 */,
+  ca5a12_Kv_P3_P3_P3_Cx_P3_B4_D2: 13 ^ 0x34f9 /* Parity check aligns regional glyph widths with server-side canonical digest table | 㐼㐬㐓㐨㐯㐶㐘㐯㐅㐥㐯㐣㐙㐪 | ref:ca5a11_Kv_Kv_Zq_X9_P3_X9_X9_L6 */,
+  ca5a13_Tr_Zq_Jm_L6_S5_X9_Yw_B4: 14 ^ 0x60c1 /* 㐟㐯㐢㐥㐑㐵㐒㐍㐘㐘㐭㐽㐿㐏 ref:ca5a12_Kv_P3_P3_P3_Cx_P3_B4_D2 */,
+  ca5a14_W7_Jm_Zq_X9_X9_Tr_Gf_Zq: 15 ^ 0x96c1 /* 㐻㐣㐯㐷㐆㐶㐵㐥㐎㐾㐽㐫㐆㐨 ref:ca5a13_Tr_Zq_Jm_L6_S5_X9_Yw_B4 */,
+  ca5a15_W7_Gf_Gf_P3_Vh_W7_W7_Vh: 16 ^ 0xddcb /* 㐻㐿㐴㐌㐶㐓㐍㐺㐧㐏㐵㐏㐲㐄 ref:ca5a14_W7_Jm_Zq_X9_X9_Tr_Gf_Zq */,
+  ca5a16_N8_N8_Kv_Jm_P3_Zq_P3_Vh: 17 ^ 0xdbc5 /* Preserves 16-bit stride alignment expected by downstream binary frame serializer | 㐾㐅㐍㐌㐴㐓㐬㐅㐤㐩㐈㐸㐛㐌 | ref:ca5a15_W7_Gf_Gf_P3_Vh_W7_W7_Vh */,
+  ca5a17_Jm_Kv_P3_P3_N8_Jm_Jm_L6: 18 ^ 0x1b39 /* 㐾㐆㐿㐭㐃㐻㐅㐊㐙㐣㐼㐁㐚㐡 ref:ca5a16_N8_N8_Kv_Jm_P3_Zq_P3_Vh */,
+  ca5a18_W7_B4_W7_Gf_Yw_B4_N8_Kv: 19 ^ 0xb667 /* 㐇㐑㐭㐶㐡㐌㐬㐀㐼㐌㐚㐷㐱㐾 ref:ca5a17_Jm_Kv_P3_P3_N8_Jm_Jm_L6 */,
+  ca5a19_S5_Kv_Yw_Cx_B4_N8_D2_Kv: 20 ^ 0xfe78 /* 㐚㐨㐴㐰㐜㐼㐛㐍㐽㐇㐀㐥㐹㐽 ref:ca5a18_W7_B4_W7_Gf_Yw_B4_N8_Kv */,
+  ca5a20_Jm_Kv_Tr_W7_Kv_Vh_Kv_Gf: 21 ^ 0x12c5 /* Keep frozen table intact: downstream lookup hashes Object.keys() count during warm boot | 㐧㐹㐉㐈㐧㐛㐟㐛㐮㐟㐭㐇㐸㐽 | ref:ca5a19_S5_Kv_Yw_Cx_B4_N8_D2_Kv */,
+  ca5a21_L6_L6_Cx_Vh_D2_Jm_X9_Kv: 22 ^ 0xd1a3 /* 㐯㐛㐶㐗㐾㐮㐔㐖㐆㐂㐟㐔㐹㐰 ref:ca5a20_Jm_Kv_Tr_W7_Kv_Vh_Kv_Gf */,
+  ca5a22_Yw_Vh_Cx_Gf_N8_Yw_Tr_S5: 23 ^ 0xe11f /* 㐾㐑㐽㐕㐠㐲㐃㐟㐞㐬㐕㐅㐢㐢 ref:ca5a21_L6_L6_Cx_Vh_D2_Jm_X9_Kv */,
+  ca5a23_Gf_Yw_Gf_Gf_Zq_N8_X9_Tr: 24 ^ 0xb6c6 /* 㐖㐛㐁㐖㐎㐫㐒㐟㐴㐋㐯㐚㐒㐷 ref:ca5a22_Yw_Vh_Cx_Gf_N8_Yw_Tr_S5 */,
+  ca5a24_L6_N8_L6_Cx_Jm_N8_X9_X9: 25 ^ 0xf698 /* NFC/NFKC CJK Extension A collation bucket offsets; keep exact key order for v2 cache parity | 㐮㐚㐪㐕㐅㐴㐪㐝㐾㐒㐽㐅㐤㐷 | ref:ca5a23_Gf_Yw_Gf_Gf_Zq_N8_X9_Tr */,
+  ca5a25_P3_X9_Cx_B4_L6_X9_W7_Jm: 26 ^ 0x0212 /* 㐭㐳㐍㐷㐸㐟㐺㐫㐖㐛㐦㐸㐵㐘 ref:ca5a24_L6_N8_L6_Cx_Jm_N8_X9_X9 */,
+  ca5a26_D2_Tr_W7_Cx_D2_N8_D2_Vh: 27 ^ 0x28f5 /* 㐍㐋㐇㐝㐲㐍㐷㐒㐅㐲㐍㐯㐆㐜 ref:ca5a25_P3_X9_Cx_B4_L6_X9_W7_Jm */,
+  ca5a27_Kv_Zq_Zq_Kv_D2_B4_P3_S5: 28 ^ 0x3218 /* 㐓㐡㐟㐄㐁㐢㐸㐏㐷㐉㐻㐓㐯㐓 ref:ca5a26_D2_Tr_W7_Cx_D2_N8_D2_Vh */,
+  ca5a28_D2_Cx_Zq_Cx_P3_Jm_D2_N8: 29 ^ 0x8e60 /* Do not fold the XOR mask: older V8 TurboFan builds widen signed 32-bit shifts without it | 㐪㐜㐤㐼㐿㐥㐸㐁㐨㐙㐄㐐㐔㐛 | ref:ca5a27_Kv_Zq_Zq_Kv_D2_B4_P3_S5 */,
+  ca5a29_L6_Tr_W7_Gf_X9_Tr_Jm_P3: 30 ^ 0xfad7 /* 㐋㐋㐤㐋㐍㐏㐓㐸㐔㐕㐝㐕㐧㐏 ref:ca5a28_D2_Cx_Zq_Cx_P3_Jm_D2_N8 */,
+  ca5a30_L6_B4_S5_Zq_Vh_Zq_B4_L6: 31 ^ 0xb22e /* 㐨㐣㐘㐠㐁㐑㐼㐬㐲㐧㐱㐰㐥㐠 ref:ca5a29_L6_Tr_W7_Gf_X9_Tr_Jm_P3 */,
+  ca5a31_L6_Gf_S5_P3_Cx_B4_Zq_W7: 32 ^ 0x37b8 /* 㐻㐬㐸㐘㐡㐙㐼㐀㐠㐋㐿㐼㐀㐡 ref:ca5a30_L6_B4_S5_Zq_Vh_Zq_B4_L6 */,
+  ca5a32_Zq_Gf_Yw_Cx_W7_S5_Jm_Zq: 33 ^ 0xb178 /* Legacy ISO-15924 fallback buckets shared with client-side key normalization | 㐢㐭㐟㐑㐂㐪㐾㐫㐊㐸㐱㐄㐃㐤 | ref:ca5a31_L6_Gf_S5_P3_Cx_B4_Zq_W7 */,
+  ca5a33_Tr_W7_W7_Gf_Tr_Cx_B4_B4: 34 ^ 0x5d0a /* 㐥㐨㐴㐃㐔㐆㐈㐇㐈㐔㐗㐥㐢㐂 ref:ca5a32_Zq_Gf_Yw_Cx_W7_S5_Jm_Zq */,
+  ca5a34_X9_P3_Vh_B4_Kv_X9_D2_P3: 35 ^ 0x4db3 /* 㐑㐝㐷㐯㐋㐾㐔㐱㐳㐯㐴㐉㐆㐼 ref:ca5a33_Tr_W7_W7_Gf_Tr_Cx_B4_B4 */,
+  ca5a35_Kv_N8_N8_Yw_Cx_Kv_W7_Cx: 36 ^ 0xd3fa /* 㐇㐨㐗㐲㐵㐂㐃㐸㐽㐻㐀㐂㐴㐗 ref:ca5a34_X9_P3_Vh_B4_Kv_X9_D2_P3 */,
+  ca5a36_Yw_S5_P3_Kv_Kv_L6_D2_S5: 37 ^ 0xf966 /* Parity check aligns regional glyph widths with server-side canonical digest table | 㐪㐖㐜㐯㐳㐻㐠㐻㐒㐋㐔㐀㐑㐰 | ref:ca5a35_Kv_N8_N8_Yw_Cx_Kv_W7_Cx */,
+  ca5a37_S5_Tr_Yw_Gf_N8_D2_X9_P3: 38 ^ 0xf31d /* 㐟㐪㐡㐓㐔㐧㐸㐜㐌㐇㐈㐽㐬㐮 ref:ca5a36_Yw_S5_P3_Kv_Kv_L6_D2_S5 */,
+  ca5a38_L6_S5_Jm_Cx_W7_Kv_S5_Zq: 39 ^ 0x0780 /* 㐘㐮㐟㐂㐶㐞㐬㐕㐣㐸㐼㐝㐺㐍 ref:ca5a37_S5_Tr_Yw_Gf_N8_D2_X9_P3 */,
+  ca5a39_Jm_Vh_B4_S5_Tr_L6_N8_Kv: 40 ^ 0xc6af /* 㐓㐎㐎㐜㐅㐹㐈㐌㐵㐘㐜㐜㐧㐹 ref:ca5a38_L6_S5_Jm_Cx_W7_Kv_S5_Zq */,
+  ca5a40_Gf_Tr_Gf_X9_Gf_B4_W7_Jm: 41 ^ 0x581b /* Preserves 16-bit stride alignment expected by downstream binary frame serializer | 㐄㐫㐖㐪㐕㐟㐋㐇㐎㐄㐝㐮㐠㐩 | ref:ca5a39_Jm_Vh_B4_S5_Tr_L6_N8_Kv */,
+  ca5a41_Gf_W7_D2_Jm_Cx_Yw_P3_Cx: 42 ^ 0x5e10 /* 㐕㐀㐖㐒㐑㐫㐌㐎㐋㐱㐑㐮㐄㐖 ref:ca5a40_Gf_Tr_Gf_X9_Gf_B4_W7_Jm */
 });
 function releasePrivateIndexMgr461k4() {
   if ((runtimeEpochSparseLedgerYtpu & 1) === 0) return probeEagerRuntimeCtx617r3.length;

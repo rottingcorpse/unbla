@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-30
+### Fixed
+- **BPE amplifier comment recognition for BLA 3.15.1+** — upstream dropped
+  the greppable `collationSlot_<tag>` stem from the exhaustion suite's object
+  keys, so per-entry decoy comments now emit `ref:c<tag><i>_<subwords>`.
+  `BLA_COLLATION_COMMENT_RE` accepts both stems. Without the fix the CJK
+  `ref:` comments inside a surviving `Object.freeze` decoy table (the table
+  is referenced by a live conditional, so DCE cannot remove it) were left
+  behind, and the strict self-verification gate went blind to them. Pinned in
+  `test/deblind.test.js` against real 3.15.2 output.
+
+### Changed
+- **Re-validated for BLA 3.15.2** (3.15.0 → 3.15.2: upstream bugfix/security
+  release — bounded-file readers, sidecar digest binding, lint path
+  containment, REA drift-gate re-map). No new ArtifactFormat (28-format union
+  unchanged; coverage net 28/28 mapped). Surface changes verified against real
+  output: EVM STOP-guard bytes before the CBOR trailer (already handled by the
+  existing trailing-`0x00`-run removal — semantics-preserving), apple-plist
+  byte-exact skip paths, python weave epoch touch `sum(map(ord, …))` (decoy
+  block content; the tarpit `{"epoch": 0, "peer": 0, "tag": 0}` slot literal
+  unbla keys on is unchanged), sidecar-entangle top-level soft-fold digest
+  (`asar-entangled` roundtrip green), chaff symbol-name collision redraws
+  (names are not part of any recognizer surface). Marker drift 0 new / 0 gone;
+  sync-signatures NEW(0)/GONE(0)/RETIRED(9); marker sweep clean (139 reviewed).
+  Roundtrip 33/33, harness 180/180, unit tests 340/340, non-baseline probe
+  13/13, deep gate all rails.
+
 ## [0.16.0] - 2026-12-28
 ### Added
 - **BLA 3.15 structural recognizers** — 3.15 retired fixed `bla_*` /
@@ -1320,7 +1347,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Harness: fully automated fixture generation from a BLA checkout and a
   detect → strip → functional-equivalence matrix with give-up/blocker proof.
 
-[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/rottingcorpse/unbla/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/rottingcorpse/unbla/releases/tag/v0.16.1
 [0.16.0]: https://github.com/rottingcorpse/unbla/releases/tag/v0.16.0
 [0.15.6]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.6
 [0.15.5]: https://github.com/rottingcorpse/unbla/releases/tag/v0.15.5

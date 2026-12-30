@@ -347,6 +347,7 @@ describe("JS comment-decoy stripping (strict verification find)", () => {
     "/* Pre-normalized token length check guards legacy fixed-width frame decoders */",
     "/* sealed runtime checkpoint */",
     "/* \u3400\u3401\u3402 ref:collationSlot_678_S5_L6_P3_D2_Zq_Cx_W7_Zq */",
+    "/* \u3400\u3401\u3402 ref:c67812_S5_L6_P3_D2_Zq_Cx_W7_Zq */",
     "// genuine developer comment must survive",
     "",
   ].join("\n");
@@ -354,7 +355,7 @@ describe("JS comment-decoy stripping (strict verification find)", () => {
     assert.equal(hasBlaDecoyComment(src), true);
     const r = stripJavaScript(src, { filename: "x.js" });
     const c = (r.removed || []).find((x) => x.kind === "bla-comment-decoy");
-    assert.ok(c && c.count === 4, `expected 4 comment decoys removed, got ${JSON.stringify(r.removed)}`);
+    assert.ok(c && c.count === 5, `expected 5 comment decoys removed, got ${JSON.stringify(r.removed)}`);
     assert.ok(!hasBlaDecoyComment(r.text), "no BLA decoy comments may remain");
     assert.ok(r.text.includes('console.log("hello")'), "code survives");
     assert.ok(r.text.includes("genuine developer comment"), "genuine comment survives");
